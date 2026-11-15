@@ -43,7 +43,8 @@ self.addEventListener('push', event => {
         self.registration.showNotification(data.title || '가계쀼', {
             body: data.body || '',
             icon: '/static/icon-192.png',
-            badge: '/static/icon-192.png',
+            // 상태 표시줄 아이콘. 안드로이드는 투명도만 쓰므로 배경이 투명한 흰색 그림이어야 한다 (앱 아이콘을 주면 흰 네모로 보인다)
+            badge: '/static/badge-96.png',
             data: { url: data.url || '/home' }
         })
     );
