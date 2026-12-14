@@ -175,7 +175,7 @@ window.GB.registerPage('home', function (cfg) {
             </div>
             ${insightsCard(d)}
             <div class="card">
-                <div class="section-head"><h2>누적 지출 흐름</h2><span class="caption">${d.is_current ? `오늘까지 ${won(d.expense)}` : `합계 ${won(d.expense)}`}</span></div>
+                <div class="section-head"><h2>누적 지출 흐름</h2><span class="caption">${d.is_current ? `오늘까지 ${won((d.spending && d.has_future) ? d.spending.spent : d.expense)}` : `합계 ${won(d.expense)}`}</span></div>
                 <div class="chart-box" style="height: 180px;"><canvas id="pace-chart" role="img" aria-label="일별 누적 지출: ${d.month}월 ${won(d.expense)}"></canvas></div>
                 <div class="legend"><span><i class="line" style="background:var(--brand)"></i>${d.month}월</span><span><i class="line" style="background:var(--line-strong)"></i>지난달</span>${d.budget ? '<span><i class="line" style="background:var(--warning)"></i>예산</span>' : ''}</div>
             </div>
