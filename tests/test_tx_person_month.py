@@ -149,8 +149,11 @@ def test_home_and_analysis_people_rows_link_to_filtered_transactions():
 def test_router_adds_month_swipe_with_guards():
     js = read('static/js/router.js')
     assert "const SWIPE_BLOCKED = " in js
-    for sel in ['.sheet', 'dialog', 'input', '.chips', 'canvas', '#calendar-slider-wrapper']:
-        assert sel in js[js.index('const SWIPE_BLOCKED'):js.index('const SWIPE_MIN_X')]
+    blocked = js[js.index('const SWIPE_BLOCKED'):js.index('const SWIPE_MIN_X')]
+    for sel in ['.sheet', 'dialog', 'input', '.chips', 'canvas']:
+        assert sel in blocked
+    # 달력은 이제 화면 전체가 넘어가므로 달력 영역을 스와이프에서 막지 않는다
+    assert 'calendar-slider' not in blocked
     assert 'window.swipeMonth(dx < 0 ? 1 : -1)' in js        # 왼쪽으로 밀면 다음 달
     assert 'if (Math.abs(dx) < SWIPE_MIN_X' in js
     assert 'dialog[open]' in js                              # 모달이 열려 있으면 넘기지 않는다
@@ -162,10 +165,12 @@ def test_each_month_tab_exposes_swipe_month():
                  'static/js/pages/transactions.js', 'static/js/pages/calendar.js']:
         js = read(path)
         assert 'window.swipeMonth = ' in js, path
-    # 달력은 그리드 자체 스와이프를 그대로 두고, 그 밖에서 밀면 같은 달 이동을 부른다
+    # 달력도 달력 그리드 안쪽의 전용 슬라이더를 없애고 화면 전체 전환(slidePageShift) 하나로 통일했다
     cal = read('static/js/pages/calendar.js')
     assert 'window.swipeMonth = (dir) => window.shiftMonth(dir);' in cal
-    assert "document.getElementById('calendar-slider').style.transition = 'none'" in cal
+    assert 'window.slidePageShift(dir, run);' in cal
+    assert "view.addEventListener('touchmove'" not in cal
+    assert 'calendar-slider' not in cal
 
 
 def test_month_shift_uses_skeleton_instead_of_loading_pill():

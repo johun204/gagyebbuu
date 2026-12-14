@@ -188,6 +188,19 @@ window.GB.registerPage('home', function (cfg) {
             ${peopleCard(d)}
             ${recentCard(d)}`;
         drawPace(d);
+        prefetchNeighbors();
+    }
+
+    // 앞뒤 달 데이터를 미리 받아 둔다 (화살표·스와이프가 기다림 없이 넘어가도록). 실패하면 그냥 다음에 받는다.
+    function prefetchNeighbors() {
+        window.prefetchNeighbors(function (y, m) {
+            const k = key(y, m);
+            if (cache[k]) return;
+            fetch(`/api/home_data?year=${y}&month=${m}`)
+                .then(r => r.ok ? r.json() : null)
+                .then(d => { if (d) cache[k] = d; })
+                .catch(() => {});
+        }, window.homeY, window.homeM);
     }
 
     function drawPace(d) {

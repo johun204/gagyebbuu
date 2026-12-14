@@ -169,28 +169,13 @@
             if (pill) pill.classList.toggle('show', window.refreshingCount > 0);
         };
 
-        // 달 이동처럼 같은 탭 안에서 내용이 바뀔 때: 지금 화면을 밀어 낸 뒤 반대쪽에서 새 화면이 들어온다.
-        // run() 은 스켈레톤을 먼저 그려 두고 데이터를 불러오기 시작하면 된다.
+        // 달 이동처럼 같은 탭 안에서 내용이 바뀔 때: 지금 화면이 진행 방향으로 화면 밖까지 밀려 나가고
+        // 새 화면이 반대편에서 뷰포트 안으로 들어온다 (진짜 뷰페이저 전환).
+        // 실제 애니메이션·정리·연속 전환 취소는 router.js 의 gbSlideShift 가 맡는다.
+        // run() 은 새 달 내용(스켈레톤 또는 캐시된 화면)을 그려 두면 된다.
         window.slidePageShift = function(dir, run) {
-            const el = document.getElementById('app-content');
-            const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            if (!el || reduce) { run(); return; }
-            const out = dir > 0 ? -26 : 26;   // 다음 달: 왼쪽으로 밀림
-            el.style.transition = 'transform .16s ease, opacity .16s ease';
-            el.style.transform = `translateX(${out}px)`;
-            el.style.opacity = '.25';
-            clearTimeout(el.__shiftTimer);
-            el.__shiftTimer = setTimeout(function() {
-                el.style.transition = 'none';
-                el.style.transform = `translateX(${-out}px)`;
-                try { run(); } catch (e) { console.error('월 이동에 실패했습니다', e); }
-                requestAnimationFrame(function() {
-                    el.style.transition = 'transform .22s cubic-bezier(.22,.61,.36,1), opacity .22s ease';
-                    el.style.transform = 'translateX(0)';
-                    el.style.opacity = '1';
-                    el.__shiftTimer = setTimeout(function() { el.style.transition = ''; }, 260);
-                });
-            }, 160);
+            if (typeof window.gbSlideShift === 'function') { window.gbSlideShift(dir, run); return; }
+            run();
         };
 
         // 스켈레톤 조각: 탭 이동(router)과 월 이동(각 화면)이 같은 모양을 쓴다.
@@ -206,6 +191,17 @@
             },
             rows: function(n) { return window.sk.row().repeat(n || 5); },
         };
+        // 이웃 달 데이터를 미리 받아 두면 화살표·스와이프가 곧바로 넘어간다.
+        // (한가할 때 두 달만 조용히 받아 두고, 실패하면 그냥 다음에 받는다)
+        window.prefetchNeighbors = function(fetchOne, y, m) {
+            const go = function() {
+                const p = window.getPrevMonth(y, m), n = window.getNextMonth(y, m);
+                try { fetchOne(p.y, p.m); fetchOne(n.y, n.m); } catch (e) {}
+            };
+            if (window.requestIdleCallback) window.requestIdleCallback(go, { timeout: 1200 });
+            else setTimeout(go, 350);
+        };
+
         // 화면 종류별 뼈대 (탭을 바꾸거나 달을 바꿀 때 실제 레이아웃과 비슷하게)
         window.pageSkeleton = function(page) {
             const sk = window.sk, card = inner => `<div class="card">${inner}</div>`;

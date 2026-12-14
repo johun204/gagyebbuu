@@ -60,6 +60,9 @@
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 /* 당겨서 새로고침·화면 끝 바운스 방지, 두 손가락 확대·더블탭 확대 방지 */
 html, body { overscroll-behavior: none; }
+/* 달 이동 슬라이드로 화면이 옆으로 밀려나도 가로 스크롤이 절대 생기지 않게 한다.
+   hidden 은 스크롤 컨테이너를 만들어 sticky(내역 날짜 헤더 등)를 깨뜨리므로 clip 을 쓴다. */
+html, body { overflow-x: clip; }
 html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
 a, button, input, select, textarea, label, [onclick] { touch-action: manipulation; }
 body {
@@ -219,10 +222,21 @@ dialog h3 { font-size: 17px; font-weight: 700; }
 .sk-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-bottom: 12px; }
 .tile.skeleton { background: var(--surface-2); border-color: var(--line); }
 
-/* 화면이 바뀔 때 살짝 떠오르는 등장 (덜컥 바뀌는 느낌 제거) */
-#app-content.page-enter { animation: pageIn .2s cubic-bezier(.22, .61, .36, 1); }
-@keyframes pageIn { from { opacity: .45; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+/* 화면이 바뀔 때 살짝 떠오르는 등장 (덜컥 바뀌는 느낌 제거)
+   transform 이 아니라 opacity 만 움직인다: 페이지 슬라이드의 인라인 transform 과 겹치지 않고,
+   아래로 밀린 만큼 문서 높이가 늘어 세로 스크롤이 생기는 일도 없다. */
+#app-content.page-enter { animation: pageIn .22s ease; }
+@keyframes pageIn { from { opacity: .5; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #app-content.page-enter { animation: none; } }
+
+/* ===== 달 이동 슬라이드 (진짜 페이지가 넘어가는 전환) =====
+   - #app-content: 지금 화면. 손가락을 따라 translateX 로 움직이고, 넘김이 확정되면 화면 밖까지 밀려난다.
+   - #gb-slide-ghost: 넘기기 직전 화면의 스냅숏. 새 화면이 그려지는 동안 옛 화면을 그대로 덮어 덜컥임을 감춘다.
+   - #gb-slide-pane: 반대편에서 들어오는 새 화면. 도착하면 걷어 내고 실제 화면(#app-content)이 드러난다.
+   둘 다 fixed + overflow hidden 이라 문서 크기(가로/세로 스크롤)에 영향을 주지 않는다. */
+#gb-slide-ghost, #gb-slide-pane { position: fixed; inset: 0; overflow: hidden; background: var(--bg); pointer-events: none; z-index: 901; contain: paint; }
+#gb-slide-ghost { z-index: 902; }
+#gb-slide-ghost .gb-slide-ghost-inner, #gb-slide-pane .gb-slide-pane-inner { position: absolute; top: 0; }
 
 /* 이전 데이터를 보여주며 최신 데이터를 불러오는 중 */
 .refresh-pill { position: fixed; top: calc(env(safe-area-inset-top) + 58px); left: 50%; transform: translate(-50%, -10px); z-index: 9998; display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: var(--r-full); background: var(--text); color: var(--bg); font-size: 12.5px; font-weight: 700; box-shadow: 0 6px 20px rgba(0, 0, 0, .16); opacity: 0; pointer-events: none; transition: opacity .2s ease, transform .2s ease; white-space: nowrap; }
@@ -366,9 +380,8 @@ table.data th { color: var(--text-3); font-weight: 600; font-size: 11.5px; }
 .recur-row .amt small { display: block; font-size: 10.5px; color: var(--text-3); font-weight: 500; }
 
 /* ===== 달력 ===== */
-#calendar-slider-wrapper { overflow: hidden; width: 100%; position: relative; touch-action: pan-y; }
-#calendar-slider { display: flex; align-items: flex-start; width: 300%; transform: translateX(-33.333%); will-change: transform; }
-.calendar-slide { width: 33.333%; flex-shrink: 0; }
+/* 달력은 이제 달력 그리드 + 월 합계 + 하단 일별 내역이 한 화면으로 통째로 넘어간다 (router 의 페이지 슬라이드). */
+#cal-grid { width: 100%; }
 .cal-week, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
 .cal-week { text-align: center; font-size: 11.5px; font-weight: 600; color: var(--text-3); margin-bottom: 4px; }
 .cal-week .sun { color: var(--expense); } .cal-week .sat { color: var(--brand); }
@@ -442,6 +455,9 @@ table.data th { color: var(--text-3); font-weight: 600; font-size: 11.5px; }
 .swatches button.selected { border-color: var(--text); }
 .copy-row { display: flex; gap: 8px; align-items: center; }
 .copy-row input { flex: 1; min-width: 0; font-size: 13px; }
+
+/* 넘기는 동안에는 새 화면도 합성 레이어로 올려 부드럽게 (전환이 끝나면 인라인 스타일과 함께 지운다) */
+#app-content.gb-sliding { will-change: transform; }
 
 /* ===== 공용 다듬기 ===== */
 .appbar h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

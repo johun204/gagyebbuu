@@ -10,26 +10,24 @@
     <a href="/settings" class="icon-btn" aria-label="설정">{{ icon('settings', 24) }}</a>
 </div>
 
-<div class="month-sum" id="cal-month-sum"></div>
+{# 달력 그리드 + 월 합계 + 하단 일별 내역을 한 덩어리로 묶는다.
+   달을 넘기면 이 덩어리 전체(=화면)가 통째로 좌우로 넘어간다 (router 의 페이지 슬라이드). #}
+<div id="cal-body">
+    <div class="month-sum" id="cal-month-sum"></div>
 
-<div class="card tight" style="padding: 12px 10px;">
-    <div class="cal-week"><div class="sun">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="sat">토</div></div>
-    <div id="calendar-slider-wrapper">
-        <div id="calendar-slider">
-            <div id="slide-prev" class="calendar-slide"></div>
-            <div id="slide-curr" class="calendar-slide"></div>
-            <div id="slide-next" class="calendar-slide"></div>
+    <div class="card tight" style="padding: 12px 10px;">
+        <div class="cal-week"><div class="sun">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="sat">토</div></div>
+        <div id="cal-grid"></div>
+        <p class="caption" style="margin-top: 8px; padding: 0 4px;">칸 색이 진할수록 그날 지출이 많아요</p>
+    </div>
+
+    <div class="card">
+        <div class="section-head">
+            <h2 id="daily-list-title"></h2>
+            <button type="button" class="more" style="color: var(--brand); font-weight: 600;" onclick="window.openTxSheet({date: window.selectedDate})">{{ icon('plus', 16) }} 이 날 추가</button>
         </div>
+        <div id="daily-tx-list" class="list"></div>
     </div>
-    <p class="caption" style="margin-top: 8px; padding: 0 4px;">칸 색이 진할수록 그날 지출이 많아요</p>
-</div>
-
-<div class="card">
-    <div class="section-head">
-        <h2 id="daily-list-title"></h2>
-        <button type="button" class="more" style="color: var(--brand); font-weight: 600;" onclick="window.openTxSheet({date: window.selectedDate})">{{ icon('plus', 16) }} 이 날 추가</button>
-    </div>
-    <div id="daily-tx-list" class="list"></div>
 </div>
 
 <script>window.GB_CFG = {page: 'calendar', initialData: {{ initial_data | tojson }}, today: {{ today_date | tojson }}, y: {{ t_year }}, m: {{ t_month }}};</script>

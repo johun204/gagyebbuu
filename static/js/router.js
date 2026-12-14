@@ -1,6 +1,8 @@
 /* router.js — 화면 전환(SPA)
    하단 탭/링크/폼 제출을 가로채 #app-content 만 바꾸고, 화면 스크립트를 다시 실행한다.
-   월 이동 헤더·테마 전환·알림 종 버튼도 여기서 붙인다. */
+   월 이동 헤더·테마 전환·알림 종 버튼도 여기서 붙인다.
+   같은 탭 안의 달 이동은 진짜 뷰페이저처럼 넘긴다(gbSlideShift): 손가락 드래그 → 옛 화면이 밀려 나가고
+   새 화면이 반대편에서 들어온다. */
 (function () {
 
         // 탭(홈/달력/내역/분석) 간에 마지막으로 보던 연/월을 공유하기 위한 저장소. 없으면(=null) "오늘".
@@ -83,7 +85,6 @@
             else bar.appendChild(a);
         };
 
-        // 안드로이드 앱이면 GitHub 릴리스(android-vX.Y.Z)에서 최신 버전을 확인해 업데이트를 안내한다 (6시간마다)
         window.toggleSlide = function(wrapperId, arrowId) {
             const wrapper = document.getElementById(wrapperId);
             const arrow = document.getElementById(arrowId);
@@ -108,10 +109,199 @@
                 card(bar(16, '35%') + bar(44) + bar(44) + bar(44, '100%', 0));
         }
 
+        /* ===================== 달 이동 슬라이드 엔진 =====================
+           실제 모바일 앱(뷰페이저)처럼 넘긴다.
+
+           1) 손가락 드래그(touchmove): #app-content 가 손가락을 따라 translateX 로 실시간 이동하고,
+              반대편에서 새 달 화면(#gb-slide-pane, 스켈레톤)이 같은 거리만큼 따라 들어온다.
+           2) 임계값 미만에서 손을 떼면(touchend) 탄성 있게 제자리(translateX(0))로 돌아온다.
+           3) 넘김이 확정되면 옛 화면이 화면 밖까지 밀려 나가고 새 화면이 뷰포트 안으로 들어온다.
+              전환이 끝나면 인라인 스타일을 전부 지워 원래 레이아웃(100% 폭, 정상 여백)으로 되돌린다.
+           4) 연속으로 넘기면 이전 전환의 타이머/고스트/팬을 즉시 취소·정리한다.
+              (옛 타이머가 새 화면의 transform·opacity·width·min-height 를 건드리면 화면 핏이 깨진다) */
+        const SLIDE_MS = 280;
+        const SLIDE_EASE = 'cubic-bezier(.22, .61, .36, 1)';
+
+        let slide = null;    // 진행 중인 전환 {el, ghost, pane, timer}
+        let drag = null;     // 진행 중인 드래그 {el, rect, dir, dx, pane}
+        let commit = null;   // 드래그로 넘김 확정 → 화면 스크립트의 slidePageShift 가 이어 받는다
+        let dragSeq = 0;     // 늦게 도착한 정리 타이머가 새 전환을 건드리지 않게 하는 번호표
+
+        function contentEl() { return document.getElementById('app-content'); }
+        function removeNode(n) { if (n && n.parentNode) n.parentNode.removeChild(n); }
+
+        // 전환이 남긴 인라인 스타일을 전부 지운다. transform:none 을 남겨 두면
+        // 나중에 열리는 시트(position:fixed)의 기준이 바뀌고, 폭/최소높이가 남으면 화면 핏이 어긋난다.
+        function resetContentStyle(el) {
+            if (!el) return;
+            el.style.transition = '';
+            el.style.removeProperty('transform');
+            el.style.removeProperty('opacity');
+            el.style.removeProperty('width');
+            el.style.removeProperty('min-height');
+            el.classList.remove('gb-sliding');
+            el.classList.remove('page-enter');
+        }
+
+        function finishSlide() {
+            if (!slide) return;
+            clearTimeout(slide.timer);
+            removeNode(slide.ghost);
+            removeNode(slide.pane);
+            resetContentStyle(slide.el);
+            slide = null;
+        }
+
+        // 이전 전환이 남긴 타이머·고스트·팬·인라인 스타일을 즉시 정리한다 (keepPane 은 넘겨받아 계속 쓴다).
+        function cancelTransitions(keepPane) {
+            dragSeq++;
+            if (slide) {
+                clearTimeout(slide.timer);
+                removeNode(slide.ghost);
+                if (slide.pane !== keepPane) removeNode(slide.pane);
+                resetContentStyle(slide.el);
+                slide = null;
+            }
+            if (drag) {
+                if (drag.pane !== keepPane) removeNode(drag.pane);
+                resetContentStyle(drag.el);
+                drag = null;
+            }
+        }
+        window.gbCancelTransitions = cancelTransitions;
+
+        // 화면 본문의 위치·폭을 재 둔다 (고스트/팬을 같은 자리에 겹쳐 놓기 위해)
+        function baseRect(el) {
+            const r = el.getBoundingClientRect();
+            return { left: r.left, width: r.width, scrollY: window.scrollY };
+        }
+
+        function cloneInner(el) {
+            const box = document.createElement('div');
+            box.innerHTML = el.innerHTML;
+            // 같은 id 가 잠시 두 개가 되면 화면 스크립트의 getElementById 가 엉뚱한 노드를 잡는다.
+            // 복제본에서는 id·script 를 걷어 낸다 (보여 주기만 하는 그림자다).
+            box.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+            box.querySelectorAll('script').forEach(n => n.remove());
+            return box;
+        }
+
+        // 넘기기 직전 화면의 스냅숏 (새 화면을 그리는 동안 옛 화면을 그대로 덮는다)
+        function makeGhost(el, rect, dx) {
+            const ghost = document.createElement('div');
+            ghost.id = 'gb-slide-ghost';
+            ghost.setAttribute('aria-hidden', 'true');
+            const inner = document.createElement('div');
+            inner.className = 'gb-slide-ghost-inner';
+            inner.style.left = rect.left + 'px';
+            inner.style.width = rect.width + 'px';
+            inner.style.top = (-rect.scrollY) + 'px';
+            inner.appendChild(cloneInner(el));
+            ghost.appendChild(inner);
+            ghost.style.transform = `translateX(${dx || 0}px)`;
+            document.body.appendChild(ghost);
+            return ghost;
+        }
+
+        // 반대편에서 들어오는 새 화면 (드래그 중에는 스켈레톤, 넘김 확정 뒤에는 새 화면 스냅숏)
+        function makePane(rect, html) {
+            const pane = document.createElement('div');
+            pane.id = 'gb-slide-pane';
+            pane.setAttribute('aria-hidden', 'true');
+            const inner = document.createElement('div');
+            inner.className = 'gb-slide-pane-inner';
+            inner.style.left = rect.left + 'px';
+            inner.style.width = rect.width + 'px';
+            inner.style.top = (-rect.scrollY) + 'px';
+            inner.innerHTML = html || '';
+            pane.appendChild(inner);
+            document.body.appendChild(pane);
+            return pane;
+        }
+
+        function fillPane(pane, el) {
+            if (!pane) return;
+            const inner = pane.querySelector('.gb-slide-pane-inner');
+            if (!inner) return;
+            inner.innerHTML = '';
+            inner.appendChild(cloneInner(el));
+        }
+
+        /* 진짜 페이지 전환. 화면 스크립트는 run() 안에서 새 달 내용(스켈레톤 또는 캐시된 화면)을 그린다.
+           dir > 0: 다음 달 (새 화면이 오른쪽에서 들어오고 지금 화면은 왼쪽으로 나간다)
+           dir < 0: 이전 달 (반대) */
+        window.gbSlideShift = function (dir, run) {
+            const el = contentEl();
+            if (!el || !dir || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+                cancelTransitions();
+                if (run) run();
+                return;
+            }
+            const c = (commit && commit.dir === dir) ? commit : null;
+            commit = null;
+            const startDx = c ? c.dx : 0;                        // 드래그로 이미 움직여 둔 거리
+            const carriedPane = c ? c.pane : null;
+            const rect = (c && c.rect) || baseRect(el);
+
+            cancelTransitions(carriedPane);                       // 이전 전환 정리 (지금 쓰는 팬은 남긴다)
+            const ghost = makeGhost(el, rect, startDx);           // 옛 화면을 덮어 둔다
+            el.classList.remove('page-enter');
+            try { if (run) run(); } catch (e) { console.error('월 이동에 실패했습니다', e); }
+            const pane = carriedPane || makePane(rect, '');
+            fillPane(pane, el);                                   // 팬 = 새 화면 그림자
+
+            const vw = window.innerWidth;
+            const outX = dir > 0 ? -vw : vw;
+            const inX = dir > 0 ? vw + startDx : -vw + startDx;
+
+            el.classList.add('gb-sliding');
+            el.style.transition = 'none';
+            el.style.transform = `translateX(${startDx}px)`;
+            ghost.style.transition = 'none';
+            ghost.style.transform = `translateX(${startDx}px)`;
+            pane.style.transition = 'none';
+            pane.style.transform = `translateX(${inX}px)`;
+            void el.offsetWidth;
+
+            slide = { el: el, ghost: ghost, pane: pane, timer: 0 };
+            requestAnimationFrame(function () {
+                if (!slide) return;
+                el.style.transition = `transform ${SLIDE_MS}ms ${SLIDE_EASE}`;
+                ghost.style.transition = `transform ${SLIDE_MS}ms ${SLIDE_EASE}`;
+                pane.style.transition = `transform ${SLIDE_MS}ms ${SLIDE_EASE}`;
+                el.style.transform = `translateX(${outX}px)`;
+                ghost.style.transform = `translateX(${outX}px)`;
+                pane.style.transform = 'translateX(0px)';
+                slide.timer = setTimeout(finishSlide, SLIDE_MS + 60);
+            });
+        };
+
+        // 임계값 미만에서 손을 뗐을 때: 탄성 있게 제자리로 되돌린다
+        function cancelDrag() {
+            const d = drag;
+            drag = null;
+            if (!d) return;
+            const seq = ++dragSeq;
+            d.el.style.transition = `transform ${SLIDE_MS}ms ${SLIDE_EASE}`;
+            d.el.style.transform = 'translateX(0px)';
+            if (d.pane) {
+                d.pane.style.transition = `transform ${SLIDE_MS}ms ${SLIDE_EASE}`;
+                d.pane.style.transform = `translateX(${d.dir > 0 ? window.innerWidth : -window.innerWidth}px)`;
+            }
+            setTimeout(function () {
+                removeNode(d.pane);
+                if (seq !== dragSeq) return;                       // 그사이 새 전환이 시작됐다 (그 화면 스타일은 건드리지 않는다)
+                resetContentStyle(d.el);
+            }, SLIDE_MS + 40);
+        }
+
         // DOM 적용 헬퍼: 화면 이동 시 #app-content 와 하단 탭만 바꾼다
         function applyDOM(html, url, push) {
             const parser = new DOMParser();
             const doc = parser.parseFromString(html, 'text/html');
+
+            cancelTransitions();                                  // 떠나는 화면의 전환 상태를 남기지 않는다
+            commit = null;
 
             document.title = doc.title;
             if (window.appCharts) Object.values(window.appCharts).forEach(c => c && c.destroy());
@@ -125,12 +315,9 @@
 
             document.getElementById('app-content').innerHTML = doc.getElementById('app-content').innerHTML;
 
-            // 새 화면이 위에서 살짝 떠오르며 자리 잡게 (덜컥 바뀌는 느낌 제거)
+            // 새 화면이 살짝 떠오르며 자리 잡게 (덜컥 바뀌는 느낌 제거)
             const content = document.getElementById('app-content');
-            content.style.transition = '';
-            content.style.transform = '';
-            content.style.opacity = '';
-            content.classList.remove('page-enter');
+            resetContentStyle(content);
             void content.offsetWidth;
             content.classList.add('page-enter');
 
@@ -161,6 +348,7 @@
             bar.style.transition = 'transform 0.2s ease';
             bar.style.transform = 'scaleX(0.4)';
 
+            cancelTransitions();
             document.getElementById('app-content').innerHTML = getSkeletonHtml(url);
 
             try {
@@ -196,8 +384,9 @@
 
         /* ===== 좌우 스와이프로 달 이동 (홈·달력·내역·분석) =====
            오른쪽→왼쪽: 다음 달, 왼쪽→오른쪽: 이전 달.
-           시트·모달, 가로 스크롤 영역(칩·차트), 입력칸, 달력 그리드(자체 스와이프) 위에서는 달을 넘기지 않는다. */
-        const SWIPE_BLOCKED = '.sheet, .sheet-overlay, dialog, input, textarea, select, .chips, .type-chips, .search-box, #filter-panel, canvas, .chart-box, table, #calendar-slider-wrapper, [data-no-swipe]';
+           시트·모달, 가로 스크롤 영역(칩·차트), 입력칸 위에서는 달을 넘기지 않는다.
+           달력도 이제 화면 전체가 넘어가므로 달력 그리드는 막지 않는다. */
+        const SWIPE_BLOCKED = '.sheet, .sheet-overlay, dialog, input, textarea, select, .chips, .type-chips, .search-box, #filter-panel, canvas, .chart-box, table, [data-no-swipe]';
         const SWIPE_MIN_X = 64;      // 이만큼 옆으로 밀어야 달이 넘어간다 (px)
         const SWIPE_SLOPE = 1.6;     // 세로 스크롤과 헷갈리지 않게: 가로 이동이 세로의 1.6배 이상일 때만
         let swipeStart = null;
@@ -209,21 +398,73 @@
 
         document.addEventListener('touchstart', e => {
             swipeStart = null;
+            if (drag) cancelDrag();
             if (e.touches.length !== 1) return;
             if (!swipePageActive()) return;
             if (document.querySelector('.sheet.active, .sheet.open, dialog[open]')) return;
             const target = e.target;
             if (target.closest && target.closest(SWIPE_BLOCKED)) return;
+            // 앞 전환이 아직 돌고 있으면 지금 정리한다 (연속 스와이프에서 옛 타이머가 새 화면을 건드리지 않게)
+            if (slide) finishSlide();
             swipeStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
         }, { passive: true });
 
-        document.addEventListener('touchcancel', () => { swipeStart = null; }, { passive: true });
+        document.addEventListener('touchcancel', () => {
+            swipeStart = null;
+            if (drag) cancelDrag();
+        }, { passive: true });
+
+        // 손가락을 따라 화면이 실시간으로 움직이는 구간
+        document.addEventListener('touchmove', e => {
+            const start = swipeStart;
+            if (!start || e.touches.length !== 1 || !swipePageActive()) return;
+            const t = e.touches[0];
+            const dx = t.clientX - start.x, dy = t.clientY - start.y;
+            if (!drag) {
+                if (Math.abs(dx) < 8) return;
+                if (Math.abs(dx) < Math.abs(dy) * SWIPE_SLOPE) { swipeStart = null; return; }   // 세로 스크롤
+                const el = contentEl();
+                if (!el) { swipeStart = null; return; }
+                cancelTransitions();
+                const rect = baseRect(el);
+                drag = { el: el, rect: rect, dir: dx < 0 ? 1 : -1, dx: 0, pane: makePane(rect, getSkeletonHtml(window.location.pathname)) };
+                el.classList.add('gb-sliding');
+                el.classList.remove('page-enter');
+                el.style.transition = 'none';
+            }
+            const dir = drag.dir;
+            const moved = dx * dir > 0 ? dx : dx * 0.28;   // 진행 방향으로 고정, 반대로 되돌리면 저항
+            drag.dx = moved;
+            const vw = window.innerWidth;
+            drag.el.style.transform = `translateX(${moved}px)`;
+            drag.pane.style.transform = `translateX(${dir > 0 ? vw + moved : -vw + moved}px)`;
+        }, { passive: true });
 
         document.addEventListener('touchend', e => {
             const start = swipeStart;
             swipeStart = null;
-            if (!start || !e.changedTouches || !e.changedTouches.length) return;
-            if (!swipePageActive()) return;
+            if (!e.changedTouches || !e.changedTouches.length) return;
+
+            if (drag) {
+                const d = drag;
+                if (swipePageActive() && Math.abs(d.dx) >= Math.min(110, Math.max(56, window.innerWidth * 0.16))) {
+                    commit = { dx: d.dx, dir: d.dir, pane: d.pane, rect: d.rect };
+                    drag = null;
+                    try {
+                        window.swipeMonth(commit.dir);      // 화면 스크립트가 slidePageShift 로 이어 받는다
+                    } catch (err) {
+                        console.error('달 이동에 실패했습니다', err);
+                        commit = null;
+                        cancelTransitions();
+                    }
+                    // 화면이 전환을 이어받지 못하면(예: 그 달을 그리지 못함) 제자리로 돌려놓는다
+                    setTimeout(function () { if (commit) { commit = null; cancelTransitions(); } }, 500);
+                    return;
+                }
+                cancelDrag();
+                return;
+            }
+            if (!start || !swipePageActive()) return;
             const t = e.changedTouches[0];
             const dx = t.clientX - start.x, dy = t.clientY - start.y;
             if (Math.abs(dx) < SWIPE_MIN_X || Math.abs(dx) < Math.abs(dy) * SWIPE_SLOPE) return;
@@ -259,6 +500,7 @@
 
             const url = methodType === 'GET' ? actionUrl + '?' + new URLSearchParams(formData).toString() : actionUrl;
 
+            cancelTransitions();
             document.getElementById('app-content').innerHTML = getSkeletonHtml(url);
 
             try {

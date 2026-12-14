@@ -288,6 +288,19 @@ window.GB.registerPage('analysis', function (cfg) {
               + weekdayCard(d) + peopleCard(d) + placesCard(d) + bigCard(d)
             : `<div class="card"><div class="empty"><p style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:4px;">${d.month}월에 기록된 내역이 없어요</p><p>내역이 쌓이면 소비 페이스·분류·시간대별 분석을 보여드려요.</p></div></div>`);
         if (d.has_data) { drawTrend(d); drawWeekday(d); }
+        prefetchNeighbors();
+    }
+
+    // 앞뒤 달 데이터를 미리 받아 둔다 (화살표·스와이프가 기다림 없이 넘어가도록). 실패하면 그냥 다음에 받는다.
+    function prefetchNeighbors() {
+        window.prefetchNeighbors(function (y, m) {
+            const k = key(y, m);
+            if (cache[k]) return;
+            fetch(`/api/analysis_data?year=${y}&month=${m}`)
+                .then(r => r.ok ? r.json() : null)
+                .then(d => { if (d) cache[k] = d; })
+                .catch(() => {});
+        }, window.anY, window.anM);
     }
 
     async function load(y, m, opts) {
