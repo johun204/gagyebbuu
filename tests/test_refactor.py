@@ -146,7 +146,9 @@ def test_clock_helpers():
 def test_home_analysis_calendar_and_suggest_routes(make_ledger, client_for):
     _, (chulsoo, younghee), cats = make_ledger()
     c = client_for(chulsoo)
-    assert add_tx(c, title='점심', amount='12000', category_id=str(cats['외식'].id)).status_code == 200
+    # /api/title_suggest 는 '최근 90일' 내역만 본다. 날짜를 고정하면 90일이 지나는 순간 실패하므로 오늘로 넣는다.
+    today = clock.kst_now().strftime('%Y-%m-%d')
+    assert add_tx(c, title='점심', amount='12000', category_id=str(cats['외식'].id), date=today).status_code == 200
     url = c.c.get('/logout')  # 로그아웃 라우트도 죽지 않는다
     assert url.status_code in (200, 302)
 
@@ -282,3 +284,62 @@ def test_shared_ui_partials_and_assets_exist(app):
     assert core.count('window.txItemHtml =') == 1   # 내역 한 줄 렌더 단일 정의
     txsuggest = open(os.path.join(os.path.dirname(os.path.dirname(__file__)), 'static/txsuggest.js'), encoding='utf-8').read()
     assert 'function escapeHtml' not in txsuggest    # 공용 escapeHtml 을 쓴다
+
+
+# ---------------------------------------------------------------- PWA 알림 켜기 실패 안내
+import os
+import re
+
+SETTINGS_JS = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'static/js/pages/settings.js')
+
+
+def _settings_js():
+    with open(SETTINGS_JS, encoding='utf-8') as f:
+        return f.read()
+
+
+def test_settings_push_failure_guides_pwa_reinstall(app):
+    """PWA 알림 켜기가 실패하거나 권한이 막혔을 때 '앱을 지우고 다시 설치' 안내가 뜨는지 (settings.js).
+
+    삼성 인터넷 PWA 에서 Notification.requestPermission() 이 응답 없이 멈추는 버그 때문에
+    실패를 놓치면 토글만 켜진 채 알림이 오지 않는다. 그래서 (1) 켜기 실패(catch) 안내,
+    (2) 권한 차단 안내, (3) 약 5초 타임아웃이 코드에 남아 있는지 검사한다.
+    """
+    # 서빙되는 파일과 저장소 파일이 같다(캐시 무효화용 ?v= 는 HTML 쪽에서 붙는다)
+    assert app.test_client().get('/static/js/pages/settings.js').status_code == 200
+    js = _settings_js()
+
+    # 1) 안내 문구 3종 — 켜기 실패 / 권한 차단(PWA) / 일반 브라우저 탭
+    assert '알림을 켤 수 없어요. 설치한 앱(PWA)을 지우고 다시 설치해 보세요.' in js
+    assert '알림 권한이 막혀 있어요. 설치한 앱(PWA)을 지우고 다시 설치해 보세요.' in js
+    assert '알림 권한이 거부되었어요. 브라우저 설정에서 허용하거나 앱을 다시 설치해 보세요.' in js
+
+    # 2) 설치형 PWA(standalone)와 삼성 인터넷 판별
+    assert '(display-mode: standalone)' in js
+    assert 'navigator.standalone' in js
+    assert 'SamsungBrowser' in js
+
+    # 3) requestPermission 무한 대기를 끊는 타임아웃 (Promise.race, 약 5초)
+    assert 'Promise.race' in js
+    assert re.search(r"withTimeout\(Notification\.requestPermission\(\)", js)
+    assert re.search(r"setTimeout\(\(\) => reject\(new Error\('timeout'\)\), ms\)", js)
+    assert re.search(r"\? 4000 : 5000|5000", js)
+
+    # 4) 재설치 안내는 '켜기' 시도 실패일 때만 — 끄기 실패는 기존 문구 그대로
+    assert "if (turningOn) window.showToast(PWA_REINSTALL_TOAST, 'error')" in js
+    assert '알림 설정을 바꾸지 못했어요.' in js
+
+    # 5) 권한이 막힌 경우는 standalone/denied 로 갈라 안내한다
+    assert "notificationPermission() === 'denied'" in js
+    assert "window.showToast(PWA_BLOCKED_TOAST, 'error')" in js
+    assert "window.showToast(BROWSER_DENIED_TOAST, 'error')" in js
+
+
+def test_settings_toasts_are_error_type():
+    """안내 토스트는 error 색으로 떠야 눈에 띈다 (재설치 안내 3종 모두 'error')."""
+    js = _settings_js()
+    for const, text in (('PWA_REINSTALL_TOAST', 'PWA_REINSTALL_TOAST'),
+                        ('PWA_BLOCKED_TOAST', 'PWA_BLOCKED_TOAST'),
+                        ('BROWSER_DENIED_TOAST', 'BROWSER_DENIED_TOAST')):
+        assert f"const {const} = '" in js, const
+        assert f"window.showToast({text}, 'error')" in js, text

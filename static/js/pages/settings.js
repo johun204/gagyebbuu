@@ -52,6 +52,22 @@ window.GB.registerPage('settings', function (cfg) {
         const reg = await navigator.serviceWorker.ready;
         return reg.pushManager.getSubscription();
     };
+    // 설치한 PWA(홈 화면에 추가한 앱)인지: 안드로이드는 display-mode 미디어쿼리, 아이폰 Safari 는 navigator.standalone.
+    const isStandalonePWA = () => !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+    // 삼성 인터넷 PWA 에서는 Notification.requestPermission() 이 응답 없이 멈추는 버그가 있다.
+    const isSamsungBrowser = () => /SamsungBrowser/i.test(navigator.userAgent || '');
+    // 권한 요청이 영영 끝나지 않는 경우를 실패로 처리하기 위한 타임아웃 (Promise.race).
+    const withTimeout = (promise, ms) => {
+        let timer;
+        return Promise.race([
+            promise,
+            new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), ms); }),
+        ]).finally(() => clearTimeout(timer));
+    };
+    const notificationPermission = () => ('Notification' in window ? Notification.permission : 'denied');
+    const PWA_REINSTALL_TOAST = '알림을 켤 수 없어요. 설치한 앱(PWA)을 지우고 다시 설치해 보세요.';   // 켜기 시도 자체가 실패(PWA 버그·subscribe 오류)
+    const PWA_BLOCKED_TOAST = '알림 권한이 막혀 있어요. 설치한 앱(PWA)을 지우고 다시 설치해 보세요.'; // 권한이 막혀 있을 때
+    const BROWSER_DENIED_TOAST = '알림 권한이 거부되었어요. 브라우저 설정에서 허용하거나 앱을 다시 설치해 보세요.';
     // 안드로이드 앱 v1.0~1.1(WebView)에는 웹 푸시(PushManager)가 없어서 v1.1은 앱이 직접 새 알림을 확인해 띄운다.
     // v1.2+(크롬 TWA)는 크롬 그대로라 아래의 일반 웹 푸시를 쓴다.
     const bridge = window.gbApp && window.gbApp.kind === 'webview' ? window.GagyebbuuAndroid : null;
@@ -90,8 +106,9 @@ window.GB.registerPage('settings', function (cfg) {
             else window.showToast(input.checked ? '푸시 알림을 켰어요.' : '푸시 알림을 껐어요.', input.checked ? 'success' : undefined);
             return;
         }
+        const turningOn = input.checked;   // 실패했을 때 '켜기'인지 '끄기'인지에 따라 안내가 달라진다
         try {
-            if (!input.checked) {
+            if (!turningOn) {
                 const existing = await getPushSubscription();
                 if (existing) {
                     await fetch('/api/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: existing.endpoint }) });
@@ -100,8 +117,26 @@ window.GB.registerPage('settings', function (cfg) {
                 }
                 return;
             }
-            const permission = await Notification.requestPermission();
-            if (permission !== 'granted') { window.showToast('알림 권한이 거부되었어요.', 'error'); input.checked = false; return; }
+            const standalone = isStandalonePWA();
+            // 이미 'denied' 면 다시 물어도 곧바로 거부되거나 아무 창도 뜨지 않는다.
+            // 설치형 PWA(특히 삼성 인터넷)는 권한이 기기에 묶여 있어 브라우저 설정으로는 안 풀리고,
+            // 앱을 지우고 다시 설치해야 권한을 새로 물어볼 수 있는 경우가 많다.
+            const alreadyDenied = notificationPermission() === 'denied';
+            let permission = 'denied';
+            if (!alreadyDenied) {
+                // 삼성 인터넷 PWA 는 requestPermission 이 응답 없이 멈출 수 있어 약 5초에서 끊는다.
+                const timeoutMs = (isSamsungBrowser() && standalone) ? 4000 : 5000;
+                permission = await withTimeout(Notification.requestPermission(), timeoutMs);
+            }
+            if (permission !== 'granted') {
+                input.checked = false;
+                if (standalone || alreadyDenied) {   // 설치형 PWA 이거나, 물어보기 전부터 막혀 있던 경우
+                    window.showToast(PWA_BLOCKED_TOAST, 'error');
+                } else {
+                    window.showToast(BROWSER_DENIED_TOAST, 'error');
+                }
+                return;
+            }
             const keyRes = await fetch('/api/push/vapid_public_key');
             const { key } = await keyRes.json();
             if (!key) { window.showToast('푸시 알림이 아직 서버에 설정되지 않았어요.', 'error'); input.checked = false; return; }
@@ -110,8 +145,9 @@ window.GB.registerPage('settings', function (cfg) {
             await fetch('/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub.toJSON()) });
             window.showToast('푸시 알림을 켰어요.', 'success');
         } catch (e) {
-            input.checked = !input.checked;
-            window.showToast('알림 설정을 바꾸지 못했어요.', 'error');
+            input.checked = !turningOn;
+            if (turningOn) window.showToast(PWA_REINSTALL_TOAST, 'error');   // 켜기 실패: PWA 재설치 안내
+            else window.showToast('알림 설정을 바꾸지 못했어요.', 'error');
         }
     };
     refreshPushToggle();
