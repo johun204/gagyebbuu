@@ -108,6 +108,15 @@
                 card(bar(16, '35%') + bar(160, '100%', 0, 12)) +
                 card(bar(16, '35%') + bar(44) + bar(44) + bar(44, '100%', 0));
         }
+        // 슬라이드로 들어오는 '새 화면'은 앱바를 빼고 본문 모양만 그린다 (앱바는 고정된 그대로 둔다).
+        function getBodySkeletonHtml(urlStr) {
+            if (window.pageSkeleton) return window.pageSkeleton(pageOf(urlStr), true);
+            const bar = (h, w = '100%', mb = 12, r = 8) => `<div class="skeleton" style="height:${h}px;width:${w};margin-bottom:${mb}px;border-radius:${r}px"></div>`;
+            const card = inner => `<div class="card">${inner}</div>`;
+            return card(bar(14, '30%') + bar(40, '60%') + bar(10, '100%', 0, 999)) +
+                card(bar(16, '35%') + bar(160, '100%', 0, 12)) +
+                card(bar(16, '35%') + bar(44) + bar(44) + bar(44, '100%', 0));
+        }
 
         /* ===================== 달 이동 슬라이드 엔진 =====================
            실제 모바일 앱(뷰페이저)처럼 넘긴다.
@@ -128,6 +137,49 @@
         let dragSeq = 0;     // 늦게 도착한 정리 타이머가 새 전환을 건드리지 않게 하는 번호표
 
         function contentEl() { return document.getElementById('app-content'); }
+        // 슬라이드 대상은 앱바를 뺀 본문(#gb-page)이다 — 상단 앱바는 sticky 로 화면 맨 위에 남는다.
+        function pageBodyEl() { return document.getElementById('gb-page') || contentEl(); }
+        function appbarEl() {
+            const ac = contentEl();
+            if (!ac) return null;
+            return Array.from(ac.children).find(n => n.classList && n.classList.contains('appbar')) || null;
+        }
+        function appbarBottom() {
+            const bar = appbarEl();
+            return bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+        }
+        // 고정된 앱바가 실제로 가리는 높이 (안전영역·여백 포함). 내역의 오늘 자동 스크롤이 이 값을 쓴다.
+        window.appbarHeight = function () {
+            const bar = appbarEl();
+            return bar ? Math.round(bar.getBoundingClientRect().height) : 0;
+        };
+        // 스크롤이 시작되면 앱바에 얇은 구분선(.stuck)을 주고, 앱바가 가리는 높이를 CSS 변수(--gb-appbar-h)로
+        // 알린다 (내역의 .date-head scroll-margin-top 이 이 값을 쓴다).
+        let appbarRaf = 0;
+        function syncAppbar() {
+            const bar = appbarEl();
+            const root = document.documentElement;
+            if (!bar) { root.style.removeProperty('--gb-appbar-h'); return; }
+            bar.classList.toggle('stuck', window.scrollY > 1);
+            root.style.setProperty('--gb-appbar-h', Math.round(bar.getBoundingClientRect().height) + 'px');
+        }
+        window.syncAppbar = syncAppbar;
+        window.addEventListener('scroll', function () {
+            if (appbarRaf) return;
+            appbarRaf = requestAnimationFrame(function () { appbarRaf = 0; syncAppbar(); });
+        }, { passive: true });
+        window.addEventListener('resize', function () { syncAppbar(); });
+        window.addEventListener('orientationchange', function () { syncAppbar(); });
+        // 고정된 앱바 안에서는 월 표시만 새 달로 바뀐다 (탭 이름·알림·설정 버튼은 제자리에).
+        function swapAppbarLabel() {
+            const bar = appbarEl();
+            if (!bar) return;
+            bar.querySelectorAll('.month-nav .label').forEach(function (l) {
+                l.classList.remove('gb-label-swap');
+                void l.offsetWidth;
+                l.classList.add('gb-label-swap');
+            });
+        }
         function removeNode(n) { if (n && n.parentNode) n.parentNode.removeChild(n); }
 
         // 전환이 남긴 인라인 스타일을 전부 지운다. transform:none 을 남겨 두면
@@ -170,10 +222,11 @@
         }
         window.gbCancelTransitions = cancelTransitions;
 
-        // 화면 본문의 위치·폭을 재 둔다 (고스트/팬을 같은 자리에 겹쳐 놓기 위해)
+        // 화면 본문의 위치·폭을 재 둔다 (고스트/팬을 같은 자리에 겹쳐 놓기 위해).
+        // barBottom: 고정된 앱바의 아랫변(뷰포트 좌표). 고스트·팬은 이 아래부터만 덮어 앱바를 가리지 않는다.
         function baseRect(el) {
             const r = el.getBoundingClientRect();
-            return { left: r.left, width: r.width, scrollY: window.scrollY };
+            return { left: r.left, width: r.width, top: r.top, scrollY: window.scrollY, barBottom: appbarBottom() };
         }
 
         function cloneInner(el) {
@@ -186,16 +239,17 @@
             return box;
         }
 
-        // 넘기기 직전 화면의 스냅숏 (새 화면을 그리는 동안 옛 화면을 그대로 덮는다)
+        // 넘기기 직전 화면(본문)의 스냅숏 (새 화면을 그리는 동안 옛 화면을 그대로 덮는다)
         function makeGhost(el, rect, dx) {
             const ghost = document.createElement('div');
             ghost.id = 'gb-slide-ghost';
             ghost.setAttribute('aria-hidden', 'true');
+            ghost.style.top = rect.barBottom + 'px';           // 앱바는 덮지 않는다 (고정)
             const inner = document.createElement('div');
             inner.className = 'gb-slide-ghost-inner';
             inner.style.left = rect.left + 'px';
             inner.style.width = rect.width + 'px';
-            inner.style.top = (-rect.scrollY) + 'px';
+            inner.style.top = (rect.top - rect.barBottom) + 'px';
             inner.appendChild(cloneInner(el));
             ghost.appendChild(inner);
             ghost.style.transform = `translateX(${dx || 0}px)`;
@@ -203,16 +257,17 @@
             return ghost;
         }
 
-        // 반대편에서 들어오는 새 화면 (드래그 중에는 스켈레톤, 넘김 확정 뒤에는 새 화면 스냅숏)
+        // 반대편에서 들어오는 새 화면(본문) (드래그 중에는 스켈레톤, 넘김 확정 뒤에는 새 화면 스냅숏)
         function makePane(rect, html) {
             const pane = document.createElement('div');
             pane.id = 'gb-slide-pane';
             pane.setAttribute('aria-hidden', 'true');
+            pane.style.top = rect.barBottom + 'px';            // 앱바 바로 아래부터 들어온다
             const inner = document.createElement('div');
             inner.className = 'gb-slide-pane-inner';
             inner.style.left = rect.left + 'px';
             inner.style.width = rect.width + 'px';
-            inner.style.top = (-rect.scrollY) + 'px';
+            inner.style.top = (rect.top - rect.barBottom) + 'px';
             inner.innerHTML = html || '';
             pane.appendChild(inner);
             document.body.appendChild(pane);
@@ -231,10 +286,12 @@
            dir > 0: 다음 달 (새 화면이 오른쪽에서 들어오고 지금 화면은 왼쪽으로 나간다)
            dir < 0: 이전 달 (반대) */
         window.gbSlideShift = function (dir, run) {
-            const el = contentEl();
+            const el = pageBodyEl();                                   // 앱바를 뺀 본문만 움직인다
             if (!el || !dir || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
                 cancelTransitions();
                 if (run) run();
+                swapAppbarLabel();
+                syncAppbar();
                 return;
             }
             const c = (commit && commit.dir === dir) ? commit : null;
@@ -244,9 +301,11 @@
             const rect = (c && c.rect) || baseRect(el);
 
             cancelTransitions(carriedPane);                       // 이전 전환 정리 (지금 쓰는 팬은 남긴다)
-            const ghost = makeGhost(el, rect, startDx);           // 옛 화면을 덮어 둔다
+            const ghost = makeGhost(el, rect, startDx);           // 옛 화면(본문)을 덮어 둔다
             el.classList.remove('page-enter');
             try { if (run) run(); } catch (e) { console.error('월 이동에 실패했습니다', e); }
+            swapAppbarLabel();                                    // 앱바는 그대로, 월 표시만 새 달로
+            syncAppbar();
             const pane = carriedPane || makePane(rect, '');
             fillPane(pane, el);                                   // 팬 = 새 화면 그림자
 
@@ -341,6 +400,7 @@
 
             // 화면 스크립트가 남긴 GB_CFG 로 그 화면을 깨우고, 앞 화면의 리스너를 정리한다
             window.GB.mountPage();
+            syncAppbar();                                          // 새 화면의 앱바 높이·구분선 상태
         }
 
         async function navigate(url, pushState = true) {
@@ -379,6 +439,7 @@
         window.navigate = navigate;
 
         window.mountBell();
+        syncAppbar();                                          // 첫 화면의 앱바 높이·구분선 상태
 
         window.addEventListener('popstate', (e) => { if (e.state) navigate(window.location.pathname + window.location.search, false); });
 
@@ -386,7 +447,7 @@
            오른쪽→왼쪽: 다음 달, 왼쪽→오른쪽: 이전 달.
            시트·모달, 가로 스크롤 영역(칩·차트), 입력칸 위에서는 달을 넘기지 않는다.
            달력도 이제 화면 전체가 넘어가므로 달력 그리드는 막지 않는다. */
-        const SWIPE_BLOCKED = '.sheet, .sheet-overlay, dialog, input, textarea, select, .chips, .type-chips, .search-box, #filter-panel, canvas, .chart-box, table, [data-no-swipe]';
+        const SWIPE_BLOCKED = '.appbar, .sheet, .sheet-overlay, dialog, input, textarea, select, .chips, .type-chips, .search-box, #filter-panel, canvas, .chart-box, table, [data-no-swipe]';
         const SWIPE_MIN_X = 64;      // 이만큼 옆으로 밀어야 달이 넘어간다 (px)
         const SWIPE_SLOPE = 1.6;     // 세로 스크롤과 헷갈리지 않게: 가로 이동이 세로의 1.6배 이상일 때만
         let swipeStart = null;
@@ -423,11 +484,11 @@
             if (!drag) {
                 if (Math.abs(dx) < 8) return;
                 if (Math.abs(dx) < Math.abs(dy) * SWIPE_SLOPE) { swipeStart = null; return; }   // 세로 스크롤
-                const el = contentEl();
+                const el = pageBodyEl();                       // 앱바를 뺀 본문만 따라 움직인다
                 if (!el) { swipeStart = null; return; }
                 cancelTransitions();
                 const rect = baseRect(el);
-                drag = { el: el, rect: rect, dir: dx < 0 ? 1 : -1, dx: 0, pane: makePane(rect, getSkeletonHtml(window.location.pathname)) };
+                drag = { el: el, rect: rect, dir: dx < 0 ? 1 : -1, dx: 0, pane: makePane(rect, getBodySkeletonHtml(window.location.pathname)) };
                 el.classList.add('gb-sliding');
                 el.classList.remove('page-enter');
                 el.style.transition = 'none';

@@ -10,8 +10,8 @@
     <a href="/settings" class="icon-btn" aria-label="설정">{{ icon('settings', 24) }}</a>
 </div>
 
-{# 달력 그리드 + 월 합계 + 하단 일별 내역을 한 덩어리로 묶는다.
-   달을 넘기면 이 덩어리 전체(=화면)가 통째로 좌우로 넘어간다 (router 의 페이지 슬라이드). #}
+{# 앱바는 고정, 이 본문(#gb-page)만 좌우로 넘어간다 #}
+<div id="gb-page">
 <div id="cal-body">
     <div class="month-sum" id="cal-month-sum"></div>
 
@@ -28,6 +28,7 @@
         </div>
         <div id="daily-tx-list" class="list"></div>
     </div>
+</div>
 </div>
 
 <script>window.GB_CFG = {page: 'calendar', initialData: {{ initial_data | tojson }}, today: {{ today_date | tojson }}, y: {{ t_year }}, m: {{ t_month }}};</script>

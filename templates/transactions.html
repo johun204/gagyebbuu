@@ -10,6 +10,9 @@
     <a href="/settings" class="icon-btn" aria-label="설정">{{ icon('settings', 24) }}</a>
 </div>
 
+{# 앱바는 고정, 이 본문(#gb-page)만 좌우로 넘어간다 #}
+<div id="gb-page">
+
 {# 지금 어떤 기간을 조회하고 있는지 (월 이동·기간 필터에 따라 JS 가 문구를 맞춘다) #}
 <div class="tx-period">
     <span class="period-text" id="tx-period-text">{{ period_text }}</span>
@@ -88,6 +91,7 @@
 <div id="load-more-wrap" style="text-align: center; padding: 18px;">
     <button type="button" class="chip" onclick="window.loadMoreResults(false)" style="display: none;">더보기</button>
     <div id="loading-text" class="caption" style="display: none;">모든 내역을 불러왔어요</div>
+</div>
 </div>
 
 <script>window.GB_CFG = {page: 'transactions', defaultStart: {{ default_start | tojson }}, defaultEnd: {{ default_end | tojson }},

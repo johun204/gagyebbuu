@@ -185,7 +185,7 @@ def test_month_shift_uses_skeleton_instead_of_loading_pill():
     assert 'quietLoad = true;' in tx
     # 탭 이동 뼈대도 화면별 모양을 쓴다
     core = read('static/js/core.js')
-    assert 'window.pageSkeleton = function(page)' in core
+    assert 'window.pageSkeleton = function(page, bodyOnly)' in core
     router = read('static/js/router.js')
     assert 'return window.pageSkeleton(pageOf(urlStr));' in router
 

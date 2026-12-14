@@ -7,6 +7,7 @@
     <h1>알림</h1>
 </div>
 
+<div id="gb-page">
 <div class="ntabs" role="tablist">
     <button type="button" class="chip" data-tab="detected" onclick="window.ntShowTab('detected')">감지된 내역 <span class="cnt" id="det-count" style="display:none"></span></button>
     <button type="button" class="chip" data-tab="logs" onclick="window.ntShowTab('logs')">알림 목록</button>
@@ -37,6 +38,7 @@
     </div>
     <p class="caption" style="text-align: center;">알림은 최근 {{ log_keep_days }}일까지만 보관돼요.</p>
 </section>
+</div>
 
 <script>window.GB_CFG = {page: 'notifications', detected: {{ detected | tojson }}, logs: {{ logs | tojson }}};</script>
 {% endblock %}

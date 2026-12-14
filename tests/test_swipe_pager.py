@@ -127,7 +127,7 @@ def test_ghost_and_pane_are_fixed_and_clipped():
     js = read(ROUTER)
     assert "ghost.id = 'gb-slide-ghost';" in js and "pane.id = 'gb-slide-pane';" in js
     # 복제본의 id·script 는 걷어 낸다 (같은 id 두 개·스크립트 중복 실행 방지)
-    clone = js[js.index('function cloneInner(el)'):js.index('// 넘기기 직전 화면의 스냅숏')]
+    clone = js[js.index('function cloneInner(el)'):js.index('function makeGhost(')]
     assert "querySelectorAll('[id]')" in clone and "querySelectorAll('script')" in clone
 
 

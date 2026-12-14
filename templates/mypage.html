@@ -7,6 +7,7 @@
     <h1>내 정보 · 가계부</h1>
 </div>
 
+<div id="gb-page">
 <div class="card">
     <div class="section-head"><h2>닉네임</h2></div>
     <form action="/update_nickname" method="POST">
@@ -142,6 +143,7 @@
     <form action="/leave_ledger" method="POST" onsubmit="return window.confirmLeave({{ ledger.users|length }})">
         <button type="submit" class="btn danger">{{ icon('door', 18) }} 가계부 나가기</button>
     </form>
+</div>
 </div>
 
 <script>window.GB_CFG = {page: 'mypage', myColor: {{ (current_user.color | palette) | tojson }}, togetherColor: {{ (ledger.together_color | palette) | tojson }}, msg: {{ msg | tojson }}, imported: {{ imported or 0 }}, skippedDup: {{ skipped_dup or 0 }}, skippedBad: {{ skipped_bad or 0 }}, inviteText: {{ ('[' ~ ledger.name ~ '] 가계부에 초대했어요. 함께 써요!') | tojson }}};</script>

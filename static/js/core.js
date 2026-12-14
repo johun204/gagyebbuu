@@ -203,28 +203,29 @@
         };
 
         // 화면 종류별 뼈대 (탭을 바꾸거나 달을 바꿀 때 실제 레이아웃과 비슷하게)
-        window.pageSkeleton = function(page) {
+        //  bodyOnly=true: 앱바를 뺀 본문만 그린다. 달 이동 슬라이드에서 고정된 앱바 아래로 들어오는 새 화면 조각용.
+        window.pageSkeleton = function(page, bodyOnly) {
             const sk = window.sk, card = inner => `<div class="card">${inner}</div>`;
             const appbar = `<div class="appbar">${sk.line(28, '40%', 0)}</div>`;
+            let body;
             if (page === 'home') {
-                return appbar + card(sk.line(14, '34%', 8) + sk.line(34, '62%', 16) + sk.line(10, '46%', 0, 999)) +
+                body = card(sk.line(14, '34%', 8) + sk.line(34, '62%', 16) + sk.line(10, '46%', 0, 999)) +
                     card(sk.line(10, '100%', 0, 999)) + card(sk.line(14, '30%') + sk.line(40, '100%', 8) + sk.line(40, '100%', 0));
-            }
-            if (page === 'analysis') {
-                return appbar + `<div class="tiles">${'<div class="tile skeleton" style="height:78px;border:none"></div>'.repeat(3)}</div>` +
+            } else if (page === 'analysis') {
+                body = `<div class="tiles">${'<div class="tile skeleton" style="height:78px;border:none"></div>'.repeat(3)}</div>` +
                     card(sk.line(14, '28%') + sk.line(26, '48%', 10) + sk.line(58, '100%', 0, 10)) +
                     card(sk.line(14, '30%') + sk.line(150, '100%', 0, 12));
-            }
-            if (page === 'calendar') {
-                return appbar + `<div class="sk-cal">${'<div class="skeleton" style="height:58px"></div>'.repeat(35)}</div>` +
+            } else if (page === 'calendar') {
+                body = `<div class="sk-cal">${'<div class="skeleton" style="height:58px"></div>'.repeat(35)}</div>` +
                     card(sk.line(14, '34%') + sk.rows(2));
-            }
-            if (page === 'transactions') {
-                return appbar + `<div class="skeleton" style="height:44px;border-radius:12px;margin-bottom:12px"></div>` +
+            } else if (page === 'transactions') {
+                body = `<div class="skeleton" style="height:44px;border-radius:12px;margin-bottom:12px"></div>` +
                     `<div class="sk-head">${sk.line(10, '96px', 0)}</div><div class="day-group list">${sk.rows(6)}</div>`;
+            } else {
+                body = card(sk.line(14, '30%') + sk.line(40, '60%') + sk.line(10, '100%', 0, 999)) +
+                    card(sk.line(16, '35%') + sk.line(160, '100%', 0, 12));
             }
-            return appbar + card(sk.line(14, '30%') + sk.line(40, '60%') + sk.line(10, '100%', 0, 999)) +
-                card(sk.line(16, '35%') + sk.line(160, '100%', 0, 12));
+            return (bodyOnly ? '' : appbar) + body;
         };
 
         // 오프라인 표시 (브라우저 online/offline 이벤트 + 실제 요청 실패로 판단)

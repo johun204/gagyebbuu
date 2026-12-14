@@ -22,7 +22,7 @@ window.GB.registerPage('transactions', function (cfg) {
        - 맨 위가 이미 오늘이거나 과거면 스크롤하지 않는다.
        - 11월 내역처럼 오늘이 아닌 달을 보고 있으면 미래 내역이 없어 자연히 동작하지 않는다.
        - 이번 달로 돌아오면(월 이동) 다시 한 번 동작한다. */
-    const AUTO_SCROLL_OFFSET = 68;   // 위쪽 여유(px). 오늘 헤더가 상단에 딱 붙지 않게
+    const AUTO_SCROLL_GAP = 10;      // 고정된 상단 앱바 바로 아래에 오늘 헤더가 오도록 남기는 여유(px)
     const AUTO_SCROLL_MAX_PAGES = 5; // 오늘 묶음이 나올 때까지 이어 받는 페이지 상한(무한 루프 방지)
     let autoScrollDone = false;      // 이번 진입에서 이미 처리했는지 (필터·더보기·수정 때는 다시 튀지 않게)
 
@@ -36,10 +36,12 @@ window.GB.registerPage('transactions', function (cfg) {
         return Array.from(document.querySelectorAll('#tx-results .date-head'));
     }
     function scrollTopFor(el) {
-        // 늘 붙어 있는 오프라인 안내 바가 있으면 그 높이만큼 더 비켜 준다.
+        // 늘 붙어 있는 상단 앱바(sticky)와 오프라인 안내 바가 있으면 그 높이만큼 비켜 준다.
+        //  앱바는 안전영역·여백까지 포함한 실제 높이를 재서 쓴다 (기기·글자 크기에 따라 달라진다).
         const bar = document.querySelector('.offline-bar');
         const barH = (bar && getComputedStyle(bar).display !== 'none') ? bar.offsetHeight + 8 : 0;
-        return Math.max(0, el.getBoundingClientRect().top + window.scrollY - barH - AUTO_SCROLL_OFFSET);
+        const appbarH = window.appbarHeight ? window.appbarHeight() : 0;
+        return Math.max(0, el.getBoundingClientRect().top + window.scrollY - barH - appbarH - AUTO_SCROLL_GAP);
     }
     async function autoScrollToToday() {
         if (autoScrollDone) return;

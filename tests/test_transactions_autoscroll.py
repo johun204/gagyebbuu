@@ -60,14 +60,20 @@ def test_autoscroll_only_when_future_dates_are_on_top():
 def test_autoscroll_is_smooth_and_offset_from_top():
     js = read(JS_PATH)
     assert "window.scrollTo({ top: scrollTopFor(target), behavior: 'smooth' })" in js
-    # 상단 고정 바(오프라인 안내)와 여유를 빼서 헤더가 가리지 않게
-    assert 'AUTO_SCROLL_OFFSET = 68' in js
+    # 상단에 고정된 앱바(sticky)와 오프라인 안내 바 높이를 빼서 헤더가 가리지 않게 한다.
+    #  앱바 높이는 기기·글자 크기에 따라 달라지므로 상수 대신 실제 높이를 잰다.
+    assert 'AUTO_SCROLL_GAP = 10' in js
+    assert 'window.appbarHeight ? window.appbarHeight() : 0' in js
     assert "getComputedStyle(bar).display !== 'none'" in js
     assert 'getBoundingClientRect().top + window.scrollY' in js
-    # 앵커로 이동할 때를 대비한 CSS 여유
+    # 앱바 높이를 재는 함수는 router 가 제공한다 (슬라이드·sticky 와 같은 값)
+    router = read(os.path.join(ROOT, 'static/js/router.js'))
+    assert 'window.appbarHeight = function () {' in router
+    # 앵커로 이동할 때를 대비한 CSS 여유도 같은 변수를 쓴다
     css = read(CSS_PATH)
     head_rule = next(line for line in css.splitlines() if line.startswith('.date-head {'))
-    assert 'scroll-margin-top: 72px' in head_rule
+    assert 'scroll-margin-top: calc(var(--gb-appbar-h' in head_rule
+    assert 'var(--gb-appbar-h' in css
 
 
 def test_autoscroll_loads_more_pages_but_is_capped():
