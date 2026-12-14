@@ -238,3 +238,46 @@ def test_detected_list_constant_queries(make_ledger, client_for, app):
             event.remove(db.engine, 'before_cursor_execute', listener)
         counts.append(len(queries))
     assert counts[0] == counts[1], counts
+
+
+# ---------------------------------------------------------------- 화면 구조(템플릿)
+PAGES = [('/home', 'home'), ('/analysis', 'analysis'), ('/calendar', 'calendar'),
+         ('/transactions', 'transactions'), ('/settings', 'settings'), ('/mypage', 'mypage'),
+         ('/notifications', 'notifications')]
+
+
+def test_pages_render_without_inline_assets(make_ledger, client_for):
+    """CSS/JS 를 static 으로 옮긴 뒤에도 모든 화면이 그려지고, 인라인 스타일/스크립트가 남지 않았는지."""
+    import re
+    _, (chulsoo, _), _ = make_ledger()
+    c = client_for(chulsoo)
+    for url, page in PAGES:
+        res = c.get(url)
+        assert res.status_code == 200, url
+        html = res.get_data(as_text=True)
+        assert '<link rel="stylesheet" href="/static/css/app.css">' in html, url
+        assert f"window.GB_CFG = {{page: '{page}'" in html, url
+        assert '<style>' not in html, url                      # 인라인 CSS 없음
+        # 인라인 스크립트는 화면 값(GB_CFG)과 테마 부트스트랩 두 곳뿐
+        inline = re.findall(r'<script>(.*?)</script>', html, re.S)
+        assert all('GB_CONFIG' in s or 'GB_CFG' in s or 'gb_theme' in s for s in inline), (url, [s[:40] for s in inline])
+        for asset in ('core.js', 'router.js', 'push.js', 'sheet.js'):
+            assert f'/static/js/{asset}' in html, (url, asset)
+        assert f'/static/js/pages/{page}.js' in html, url
+
+
+def test_shared_ui_partials_and_assets_exist(app):
+    """공용 partial/정적 파일이 실제로 서빙되고, 화면마다 복사돼 있던 코드가 한 곳에 있는지."""
+    client = app.test_client()
+    for path in ('/static/css/app.css', '/static/js/core.js', '/static/js/router.js', '/static/js/push.js',
+                 '/static/js/sheet.js') + tuple(f'/static/js/pages/{p}.js' for _, p in PAGES):
+        assert client.get(path).status_code == 200, path
+
+    import os
+    css = open(os.path.join(os.path.dirname(os.path.dirname(__file__)), 'static/css/app.css'), encoding='utf-8').read()
+    assert '--color-canvas' in css            # 디자인 토큰
+    core = open(os.path.join(os.path.dirname(os.path.dirname(__file__)), 'static/js/core.js'), encoding='utf-8').read()
+    assert core.count('window.escapeHtml =') == 1   # escapeHtml 단일 정의
+    assert core.count('window.txItemHtml =') == 1   # 내역 한 줄 렌더 단일 정의
+    txsuggest = open(os.path.join(os.path.dirname(os.path.dirname(__file__)), 'static/txsuggest.js'), encoding='utf-8').read()
+    assert 'function escapeHtml' not in txsuggest    # 공용 escapeHtml 을 쓴다

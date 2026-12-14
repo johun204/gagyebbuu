@@ -15,9 +15,5 @@
         </button>
     </div>
 </div>
-<script>
-    window.editTx = {{ tx_json | tojson }};
-    window.onTxChanged = () => window.navigate({{ (next_url or '/transactions') | tojson }});
-    setTimeout(() => window.openTxSheet && window.openTxSheet({tx: window.editTx}), 0);  // 시트 스크립트가 아래에서 먼저 준비되도록
-</script>
+<script>window.GB_CFG = {page: 'edit', tx: {{ tx_json | tojson }}, next: {{ (next_url or '/transactions') | tojson }}};</script>
 {% endblock %}

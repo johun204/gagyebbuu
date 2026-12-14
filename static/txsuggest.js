@@ -89,18 +89,12 @@
             b.className = 'txcat-chip' + (data.matched_id && c.id === data.matched_id ? ' suggested' : '');
             var safeColor = /^#[0-9a-fA-F]{6}$/.test(c.color || '') ? c.color : null;
             b.innerHTML = (safeColor ? '<span class="dot" style="background:' + safeColor + ';"></span>' : '') +
-                '<span>' + escapeHtml(c.name) + '</span>';
+                '<span>' + window.escapeHtml(c.name) + '</span>';
             b.addEventListener('click', function () {
                 inst.setCategoryId(c.id, c.name);
                 closeModal();
             });
             grid.appendChild(b);
-        });
-    }
-
-    function escapeHtml(s) {
-        return String(s).replace(/[&<>"']/g, function (m) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
         });
     }
 

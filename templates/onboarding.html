@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% from '_icons.html' import icon %}
 {% block content %}
-<style> body { padding-bottom: 24px; } </style>
 <div style="text-align: center; padding: 36px 8px 20px;">
     <img src="/static/icon-192.png" alt="" style="width: 72px; height: 72px; border-radius: 20px; margin-bottom: 16px;">
     <h1 style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em;">환영해요!</h1>
@@ -29,9 +28,5 @@
 
 <div style="text-align: center; margin-top: 12px;"><a href="/logout" class="caption no-spa">다른 계정으로 로그인</a></div>
 
-{% if error %}
-<script>
-    window.showToast({{ error | tojson }}, 'error');
-</script>
-{% endif %}
+<script>window.GB_CFG = {page: 'onboarding', error: {{ (error or '') | tojson }}};</script>
 {% endblock %}

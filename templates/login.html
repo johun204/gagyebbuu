@@ -1,17 +1,5 @@
 {% extends "base.html" %}
 {% block content %}
-<style>
-    body { padding-bottom: 24px; }
-    .login-wrap { min-height: calc(100vh - 60px); display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 24px 8px; }
-    .login-wrap img { width: 96px; height: 96px; border-radius: 26px; box-shadow: 0 12px 30px color-mix(in srgb, var(--brand) 35%, transparent); margin-bottom: 22px; }
-    .login-wrap h1 { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; }
-    .login-wrap .tagline { font-size: 16px; color: var(--text-2); margin: 8px 0 28px; line-height: 1.55; word-break: keep-all; }
-    .features { text-align: left; background: var(--surface); border-radius: var(--r-lg); padding: 6px 18px; width: 100%; max-width: 360px; margin-bottom: 28px; box-shadow: var(--shadow); }
-    .features div { display: flex; gap: 10px; align-items: center; padding: 11px 0; font-size: 14.5px; }
-    .features div + div { border-top: 1px solid var(--line); }
-    .features b { color: var(--brand); width: 20px; text-align: center; }
-    .kakao-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; max-width: 360px; background: #FEE500; color: #191919; border-radius: var(--r-md); padding: 15px; font-size: 16px; font-weight: 700; text-decoration: none; }
-</style>
 <div class="login-wrap">
     <img src="/static/icon-192.png" alt="">
     <h1>가계쀼</h1>
@@ -26,13 +14,5 @@
         카카오로 시작하기
     </a>
 </div>
-<script>
-    // 로그인 화면에서는 만료됐을 수 있는 인증 토큰을 항상 초기화한다.
-    localStorage.removeItem('jwt_token');
-    {% if auth_error %}
-    // 인증키(state) 불일치 등으로 로그인이 실패했을 때 안내 토스트를 띄우고 URL을 정리한다.
-    if (window.showToast) window.showToast('로그인에 실패했어요. 다시 시도해주세요.', 'error');
-    history.replaceState(null, '', '/login');
-    {% endif %}
-</script>
+<script>window.GB_CFG = {page: 'login', authError: {% if auth_error %}true{% else %}false{% endif %}};</script>
 {% endblock %}

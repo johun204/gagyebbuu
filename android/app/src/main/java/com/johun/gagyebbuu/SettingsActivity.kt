@@ -69,7 +69,11 @@ class SettingsActivity : ComponentActivity() {
 
         thread {
             val apps = loadApps()
-            runOnUiThread { allApps = apps; refreshList() }
+            runOnUiThread {
+                // 그 사이 화면이 닫혔으면(회전·뒤로가기) 사라진 화면을 건드리지 않는다
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                allApps = apps; refreshList()
+            }
         }
         if (savedInstanceState == null) receiveToken(intent)
         if (Build.VERSION.SDK_INT >= 33 && !Notifier.canNotify(this)) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -90,6 +94,7 @@ class SettingsActivity : ComponentActivity() {
         thread {
             val me = fetchMe(token)
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 if (me == null) {
                     Toast.makeText(this, "로그인 정보를 확인하지 못했어요. 가계쀼에서 다시 열어주세요.", Toast.LENGTH_LONG).show()
                     return@runOnUiThread

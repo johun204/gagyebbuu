@@ -1,0 +1,9 @@
+{% from '_icons.html' import icon %}
+{#- 월 이동 헤더 (홈/분석/달력 공용)
+    넘길 값: nav_label_id, nav_prev, nav_next(onclick 문자열), nav_y, nav_m(연/월 JS 식), nav_compact(작은 글씨) -#}
+<div class="month-nav">
+    <button type="button" class="icon-btn nav-arrow" onclick="{{ nav_prev }}" aria-label="이전 달">{{ icon('chevron-left', 20) }}</button>
+    <button type="button" class="label{% if nav_compact %} nav-compact{% endif %}" id="{{ nav_label_id }}"
+            onclick="window.openMonthPicker({{ nav_y }}, {{ nav_m }})">{{ t_year }}년 {{ t_month }}월</button>
+    <button type="button" class="icon-btn nav-arrow" onclick="{{ nav_next }}" aria-label="다음 달">{{ icon('chevron-right', 20) }}</button>
+</div>
