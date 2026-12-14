@@ -1,5 +1,66 @@
 /* mypage.js — 내 정보·가계부(닉네임·색상·초대·백업)
    화면 값은 base.html/템플릿이 window.GB_CFG 로 넘기고, router 가 GB.mountPage() 로 이 파일의 mount 를 부른다. */
+
+/* AI 분석 프롬프트 복사는 화면이 마운트되기 전에 버튼이 눌려도 동작해야 한다
+   (mount 안에서 window.copyAIPrompt 를 정의하면, 마운트가 늦거나 그 전에 오류가 나면 버튼이 무반응이 된다).
+   버튼은 onclick="window.copyAIPrompt()" 로 부르므로 스크립트가 로드될 때 바로 준비해 둔다. */
+(function () {
+    // 긴 글(프롬프트)을 클립보드에 넣는다. 클립보드 API 가 막힌 브라우저(설치된 PWA·앱 내 웹뷰·구형)는 임시 입력칸으로 복사한다.
+    async function copyLongText(text) {
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(text);
+                return true;
+            }
+        } catch (e) { /* 아래 폴백으로 */ }
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            // 모바일 PWA(안드로이드·iOS standalone)에서 execCommand('copy') 가 선택을 잡으려면
+            // 화면 안에 실제로 그려져 있어야 하고, 16px 미만 글자는 iOS 가 확대해 버린다.
+            // 위치를 옮기지 않고(preventScroll) 화면 밖으로 밀지 않도록 top:0/left:0 + 투명으로 둔다.
+            ta.readOnly = true;
+            ta.setAttribute('aria-hidden', 'true');
+            ta.style.position = 'fixed';
+            ta.style.top = '0';
+            ta.style.left = '0';
+            ta.style.width = '1px';
+            ta.style.height = '1px';
+            ta.style.padding = '0';
+            ta.style.border = '0';
+            ta.style.opacity = '0';
+            ta.style.fontSize = '16px';
+            document.body.appendChild(ta);
+            const previous = document.activeElement;
+            ta.focus({ preventScroll: true });
+            ta.select();
+            ta.setSelectionRange(0, text.length);
+            const ok = document.execCommand('copy');
+            ta.remove();
+            if (previous && previous.focus) { try { previous.focus({ preventScroll: true }); } catch (e) {} }
+            return ok;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    // 데이터 백업 카드: CSV 와 함께 AI 에 붙여넣을 분석 프롬프트를 복사한다 (미리보기 본문을 그대로 복사)
+    window.copyAIPrompt = async function () {
+        const el = document.getElementById('ai-prompt-text');
+        const text = el ? el.textContent.trim() : '';
+        if (!text) {
+            window.showToast('프롬프트를 불러오지 못했어요. 새로고침 후 다시 시도해주세요.', 'error');
+            return false;
+        }
+        if (await copyLongText(text)) {
+            window.showToast('AI 분석 프롬프트를 복사했어요. CSV 파일과 함께 붙여넣어 보세요!', 'success');
+            return true;
+        }
+        window.showToast('복사하지 못했어요. 미리보기를 길게 눌러 직접 복사해 주세요.', 'error');
+        return false;
+    };
+})();
+
 window.GB.registerPage('mypage', function (cfg) {
     window.__myColor = cfg.myColor;
     window.__togetherColor = cfg.togetherColor;
@@ -57,47 +118,6 @@ window.GB.registerPage('mypage', function (cfg) {
         try { await navigator.clipboard.writeText(el.value); }
         catch (e) { el.select(); el.setSelectionRange(0, 99999); document.execCommand('copy'); }
         window.showToast(message, 'success');
-    };
-    // 긴 글(프롬프트)을 클립보드에 넣는다. 클립보드 API 가 막힌 브라우저(앱 내 웹뷰·구형)는 임시 입력칸으로 복사한다.
-    async function copyLongText(text) {
-        try {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                await navigator.clipboard.writeText(text);
-                return true;
-            }
-        } catch (e) { /* 아래 폴백으로 */ }
-        try {
-            const ta = document.createElement('textarea');
-            ta.value = text;
-            ta.setAttribute('readonly', '');
-            ta.style.position = 'fixed';
-            ta.style.top = '-1000px';
-            ta.style.opacity = '0';
-            document.body.appendChild(ta);
-            ta.select();
-            ta.setSelectionRange(0, text.length);
-            const ok = document.execCommand('copy');
-            ta.remove();
-            return ok;
-        } catch (e) {
-            return false;
-        }
-    }
-
-    // 데이터 백업 카드: CSV 와 함께 AI 에 붙여넣을 분석 프롬프트를 복사한다 (미리보기 본문을 그대로 복사)
-    window.copyAIPrompt = async function() {
-        const el = document.getElementById('ai-prompt-text');
-        const text = el ? el.textContent.trim() : '';
-        if (!text) {
-            window.showToast('프롬프트를 불러오지 못했어요. 새로고침 후 다시 시도해주세요.', 'error');
-            return false;
-        }
-        if (await copyLongText(text)) {
-            window.showToast('AI 분석 프롬프트를 복사했어요. CSV 파일과 함께 붙여넣어 보세요!', 'success');
-            return true;
-        }
-        window.showToast('복사하지 못했어요. 미리보기를 길게 눌러 직접 복사해 주세요.', 'error');
-        return false;
     };
 
     window.shareInvite = async function() {

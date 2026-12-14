@@ -1,5 +1,7 @@
+import hashlib
 import os
 import time
+from pathlib import Path
 
 # Vercel 등 서버리스 환경에서 한국 시간대(KST)로 시스템 시간 강제 설정
 os.environ['TZ'] = 'Asia/Seoul'
@@ -39,6 +41,33 @@ app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
 db.init_app(app)
 # 템플릿에서 저장된 색을 현재 팔레트 색으로 바꿔 쓰기: {{ user.color | palette }}
 app.jinja_env.filters['palette'] = norm_color
+
+
+def _static_asset_version():
+    """static/ 의 CSS·JS 내용으로 짧은 버전 문자열을 만든다.
+
+    설치된 PWA 는 서비스워커(gagye-bbu-cache)가 /static/ 을 캐시에서 먼저 돌려준다.
+    그래서 배포 직후에는 HTML 만 새 버전이고 CSS/JS 는 옛 캐시가 실행돼 화면이 깨졌다
+    (프롬프트 미리보기 스타일이 빠지고 옛 mypage.js 가 돌던 문제).
+    base.html 이 이 값을 붙여 /static/css/app.css?v=... 처럼 **새 주소**로 불러오면,
+    캐시에 옛 주소의 파일만 있으므로 브라우저가 새 파일을 받아 온다.
+    파일이 하나라도 바뀌면 값이 달라지고, 서버리스 콜드스타트마다 다시 계산한다.
+    """
+    root = Path(app.static_folder)
+    targets = [root / 'css' / 'app.css', root / 'txsuggest.js']
+    targets += sorted((root / 'js').rglob('*.js'))
+    digest = hashlib.sha256()
+    for path in targets:
+        try:
+            digest.update(path.relative_to(root).as_posix().encode())
+            digest.update(path.read_bytes())
+        except OSError:
+            continue
+    return digest.hexdigest()[:10]
+
+
+# 템플릿에서는 {{ asset_v }} 로 쓴다 (static/js/router.js 등이 캐시에 남아도 버전이 어긋나지 않게)
+ASSET_VER = _static_asset_version()
 
 # 스키마는 모델/마이그레이션으로 관리한다. 예전에는 import 시점에 db.create_all() 을 불러서
 # 운영 DB에 테이블 확인 질의가 콜드스타트마다 나가고 DB가 잠깐 흔들리면 모든 요청이 죽었다.
@@ -97,7 +126,7 @@ def inject_user():
                 badge = {'unread': unread, 'detected': detected}
         except Exception:
             pass
-    return dict(current_user_id=user_id, has_ledger=has_ledger, notif_badge=badge)
+    return dict(current_user_id=user_id, has_ledger=has_ledger, notif_badge=badge, asset_v=ASSET_VER)
 
 
 @app.after_request

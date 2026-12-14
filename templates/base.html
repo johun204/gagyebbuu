@@ -15,7 +15,9 @@
     <link rel="manifest" href="/static/manifest.json">
     <link rel="icon" type="image/png" href="/static/icon-32.png">
     <link rel="apple-touch-icon" href="/static/icon-180.png">
-    <link rel="stylesheet" href="/static/css/app.css">
+    {# CSS·JS 주소에 내용 해시(asset_v)를 붙인다. 설치된 PWA 의 서비스워커가 옛 /static/ 캐시를 들고 있어도
+       주소가 달라 새 파일을 받아 온다 (배포 직후 화면이 옛 스타일·옛 스크립트로 도는 문제 방지). #}
+    <link rel="stylesheet" href="/static/css/app.css?v={{ asset_v }}">
     <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
 
     <script>
@@ -51,21 +53,21 @@
     </script>
 
     <script src="/static/vendor/chart-4.5.1.umd.min.js"></script>
-    <script src="/static/txsuggest.js"></script>
+    <script src="/static/txsuggest.js?v={{ asset_v }}"></script>
 
     {# 화면 공용 → 라우터 → 앱 셸 → 시트 → 화면별 순서. defer 라서 실행 순서가 보장된다. #}
-    <script defer src="/static/js/core.js"></script>
-    <script defer src="/static/js/router.js"></script>
-    <script defer src="/static/js/push.js"></script>
-    <script defer src="/static/js/sheet.js"></script>
-    <script defer src="/static/js/pages/home.js"></script>
-    <script defer src="/static/js/pages/analysis.js"></script>
-    <script defer src="/static/js/pages/calendar.js"></script>
-    <script defer src="/static/js/pages/transactions.js"></script>
-    <script defer src="/static/js/pages/notifications.js"></script>
-    <script defer src="/static/js/pages/settings.js"></script>
-    <script defer src="/static/js/pages/mypage.js"></script>
-    <script defer src="/static/js/pages/misc.js"></script>
+    <script defer src="/static/js/core.js?v={{ asset_v }}"></script>
+    <script defer src="/static/js/router.js?v={{ asset_v }}"></script>
+    <script defer src="/static/js/push.js?v={{ asset_v }}"></script>
+    <script defer src="/static/js/sheet.js?v={{ asset_v }}"></script>
+    <script defer src="/static/js/pages/home.js?v={{ asset_v }}"></script>
+    <script defer src="/static/js/pages/analysis.js?v={{ asset_v }}"></script>
+    <script defer src="/static/js/pages/calendar.js?v={{ asset_v }}"></script>
+    <script defer src="/static/js/pages/transactions.js?v={{ asset_v }}"></script>
+    <script defer src="/static/js/pages/notifications.js?v={{ asset_v }}"></script>
+    <script defer src="/static/js/pages/settings.js?v={{ asset_v }}"></script>
+    <script defer src="/static/js/pages/mypage.js?v={{ asset_v }}"></script>
+    <script defer src="/static/js/pages/misc.js?v={{ asset_v }}"></script>
 </head>
 <body>
     <div id="nprogress"></div>

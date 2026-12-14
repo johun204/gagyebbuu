@@ -2,10 +2,22 @@
    - 설치 시 미리 받는 목록은 하나씩 따로 받아, 하나가 실패해도(오프라인·CDN 차단) 설치는 계속된다.
    - 외부 CDN 은 미리 받지 않는다 (오프라인이면 어차피 실패하고, 실패하면 예전엔 설치가 통째로 취소됐다).
    - 로그인 토큰이 필요한 HTML 과 API 응답은 캐시에 남기지 않는다 (공용 기기에서 로그아웃해도 남지 않게).
-   - 정적 파일은 캐시를 먼저 주고 뒤에서 새 버전을 받아 둔다 (배포 후 옛 화면이 계속 뜨는 문제 방지). */
-const CACHE_NAME = 'gagye-bbu-cache-v13';
+   - CSS·JS 는 네트워크 우선이다. 화면 구조(HTML)와 함께 바뀌는 파일이라, 옛 캐시를 먼저 주면
+     새 HTML 에 없는 스타일·옛 스크립트가 실행돼 화면이 깨진다 (프롬프트 미리보기 CSS 누락·복사 버튼 무반응).
+     이미지·아이콘·vendor 라이브러리는 내용이 잘 안 바뀌므로 캐시 우선(뒤에서 갱신)을 유지한다. */
+const CACHE_NAME = 'gagye-bbu-cache-v14';
 
-// 설치 시 미리 받아 두는 정적 파일 (앱 셸)
+// 온라인일 때 항상 최신본을 받아 쓰는 파일들 (CSS·JS)
+const NETWORK_FIRST_PREFIXES = ['/static/css/', '/static/js/'];
+const NETWORK_FIRST_FILES = ['/static/txsuggest.js'];
+
+function isNetworkFirstAsset(path) {
+    return NETWORK_FIRST_FILES.indexOf(path) !== -1 ||
+        NETWORK_FIRST_PREFIXES.some(prefix => path.indexOf(prefix) === 0);
+}
+
+// 설치 시 미리 받아 두는 정적 파일 (앱 셸).
+// base.html 은 ?v=내용해시 를 붙여 부르지만, 캐시에는 경로만으로 저장해 두어 버전이 바뀌어도 같은 파일로 찾는다.
 const PRECACHE = [
     '/static/css/app.css',
     '/static/txsuggest.js',
@@ -104,13 +116,36 @@ self.addEventListener('fetch', event => {
     if (path.startsWith('/api/') || path === '/login' || path === '/logout' ||
         path.startsWith('/oauth/') || path === '/export') return;
 
-    // 정적 파일: 캐시 먼저, 뒤에서 최신본으로 갱신
+    // ?v=내용해시 가 붙어 와도 캐시에는 경로만으로 저장한다:
+    //  - 배포로 해시가 바뀌어도 같은 파일로 찾을 수 있고(오프라인 폴백),
+    //  - 버전마다 같은 파일이 여러 벌 캐시에 쌓이지 않는다.
+    const cacheKey = url.origin + path;
+
     if (path.startsWith('/static/')) {
+        // CSS·JS: 네트워크 우선 (온라인이면 늘 최신본을 받아 캐시에 저장하고, 실패했을 때만 캐시로)
+        if (isNetworkFirstAsset(path)) {
+            event.respondWith((async () => {
+                const cache = await caches.open(CACHE_NAME);
+                try {
+                    const res = await fetch(request);
+                    // 응답을 돌려준 뒤 워커가 종료돼도 캐시가 남도록 저장까지 기다린다
+                    if (cacheable(request, res)) { try { await cache.put(cacheKey, res.clone()); } catch (e) {} }
+                    return res;
+                } catch (e) {
+                    // 오프라인·네트워크 오류: 캐시에 있는 같은 파일을 준다
+                    const cached = await cache.match(cacheKey) || await cache.match(request, { ignoreSearch: true });
+                    return cached || new Response('', { status: 504 });
+                }
+            })());
+            return;
+        }
+
+        // 이미지·아이콘·vendor 라이브러리: 캐시 먼저, 뒤에서 최신본으로 갱신
         event.respondWith((async () => {
             const cache = await caches.open(CACHE_NAME);
-            const cached = await cache.match(request);
+            const cached = await cache.match(cacheKey) || await cache.match(request, { ignoreSearch: true });
             const network = fetch(request).then(res => {
-                if (cacheable(request, res)) cache.put(request.clone(), res.clone());
+                if (cacheable(request, res)) cache.put(cacheKey, res.clone());
                 return res;
             }).catch(() => null);
             return cached || (await network) || new Response('', { status: 504 });

@@ -255,7 +255,8 @@ def test_pages_render_without_inline_assets(make_ledger, client_for):
         res = c.get(url)
         assert res.status_code == 200, url
         html = res.get_data(as_text=True)
-        assert '<link rel="stylesheet" href="/static/css/app.css">' in html, url
+        # CSS·JS 주소에는 캐시 무효화용 내용 해시(?v=)가 붙는다 (test_app 의 정적 자산 테스트 참고)
+        assert re.search(r'<link rel="stylesheet" href="/static/css/app\.css\?v=[0-9a-f]{10}">', html), url
         assert f"window.GB_CFG = {{page: '{page}'" in html, url
         assert '<style>' not in html, url                      # 인라인 CSS 없음
         # 인라인 스크립트는 화면 값(GB_CFG)과 테마 부트스트랩 두 곳뿐

@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import re
 from datetime import datetime
 
 from models import db, User, Ledger, Category, Transaction
@@ -402,6 +403,79 @@ def test_ai_prompt_documents_real_csv_export_format(make_ledger, client_for):
                    '자주 쓴 사용처 TOP 10', '고액 지출 TOP 10', '심야', '반복·구독성 지출',
                    "'함께'", '변동비 3가지', '천 단위 콤마', '서론 없이'):
         assert phrase in prompt, phrase
+
+
+# ---------------------------------------------------------------- 정적 자산 (PWA 캐시)
+
+def test_base_template_versions_css_and_js(make_ledger, client_for):
+    """설치된 PWA 의 서비스워커 캐시에 옛 CSS·JS 가 남아 있어도 새 파일을 받도록
+    base.html 이 /static/css, /static/js, /static/txsuggest.js 에 ?v=내용해시 를 붙인다."""
+    _, (chulsoo, _), _ = make_ledger()
+    c = client_for(chulsoo)
+    html = c.get('/mypage').get_data(as_text=True)
+
+    urls = re.findall(r'(?:src|href)="(/static/[^"]*)"', html)
+    versioned = [u for u in urls
+                 if u.startswith(('/static/css/', '/static/js/')) or u.startswith('/static/txsuggest.js')]
+    # app.css + txsuggest.js + 화면 스크립트 12개
+    assert len(versioned) == 14, versioned
+    for url in versioned:
+        path, _, query = url.partition('?')
+        assert path.endswith(('.css', '.js'))
+        assert query.startswith('v=') and len(query) > 5, url
+    # 한 페이지 안의 모든 자산이 같은 버전을 쓴다 (버전이 섞이면 캐시가 반쯤 옛 것이 된다)
+    assert len({url.split('?v=')[1] for url in versioned}) == 1
+
+
+def test_asset_version_is_short_content_hash(app):
+    """버전 값은 파일 내용에서 계산한 짧은 해시다(고정 상수를 손으로 올리지 않아도 된다)."""
+    import app as app_module
+    assert re.fullmatch(r'[0-9a-f]{10}', app_module.ASSET_VER)
+    assert app_module._static_asset_version() == app_module.ASSET_VER
+
+
+def test_service_worker_serves_css_and_js_network_first(make_ledger, client_for):
+    """sw.js: 캐시를 갈아치우고(v14), CSS·JS·txsuggest 는 네트워크 우선으로 서빙한다.
+    이미지·아이콘·vendor 라이브러리는 기존처럼 캐시 우선."""
+    _, (chulsoo, _), _ = make_ledger()
+    sw = client_for(chulsoo).get('/sw.js').get_data(as_text=True)
+
+    assert "CACHE_NAME = 'gagye-bbu-cache-v14'" in sw
+
+    prefix_at = sw.index('const NETWORK_FIRST_PREFIXES')
+    prefixes = sw[prefix_at:sw.index('];', prefix_at)]
+    assert "'/static/css/'" in prefixes and "'/static/js/'" in prefixes
+    assert 'vendor' not in prefixes and 'icon' not in prefixes
+    files_at = sw.index('const NETWORK_FIRST_FILES')
+    assert "'/static/txsuggest.js'" in sw[files_at:sw.index('];', files_at)]
+
+    # 네트워크 우선 분기: fetch 를 먼저 시도하고, 캐시는 실패했을 때만 본다
+    branch_at = sw.index('if (isNetworkFirstAsset(path))')
+    branch = sw[branch_at:branch_at + 1200]
+    assert 0 <= branch.index('await fetch(request)') < branch.index('cache.match(')
+    # ?v= 가 붙은 요청도 오프라인일 때 같은 파일로 찾도록 버전을 뺀 키를 쓴다
+    assert 'cacheKey' in branch and 'cache.match(cacheKey)' in branch
+    # 미리 받는 목록에는 버전 없는 경로가 들어 있다
+    assert "'/static/js/pages/mypage.js'" in sw and '?v=' not in sw[sw.index('const PRECACHE'):sw.index('];', sw.index('const PRECACHE'))]
+
+
+def test_prompt_copy_fallback_is_pwa_ready(make_ledger, client_for):
+    """프롬프트 복사: 버튼이 마운트 전에 눌러도 동작하고, 모바일 PWA 에서 execCommand 폴백이 안정적으로 선택된다."""
+    _, (chulsoo, _), _ = make_ledger()
+    js = client_for(chulsoo).get('/static/js/pages/mypage.js').get_data(as_text=True)
+
+    # 화면 등록보다 먼저 window.copyAIPrompt 를 준비한다 (onclick 이 먼저 눌러도 무반응이 아니게)
+    assert js.index('window.copyAIPrompt') < js.index("registerPage('mypage'")
+
+    for snippet in ["ta.readOnly = true",
+                    "ta.style.position = 'fixed'", "ta.style.top = '0'", "ta.style.left = '0'",
+                    "ta.style.opacity = '0'", "ta.style.fontSize = '16px'",
+                    "ta.focus({ preventScroll: true })", "ta.select()",
+                    "ta.setSelectionRange(0, text.length)", "document.execCommand('copy')"]:
+        assert snippet in js, snippet
+    # 폴백은 클립보드 API 가 거부됐을 때만, 그리고 임시 입력칸은 항상 치운다
+    assert js.index('navigator.clipboard.writeText(text)') < js.index("document.createElement('textarea')")
+    assert 'ta.remove()' in js
 
 
 # ---------------------------------------------------------------- 기타
