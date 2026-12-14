@@ -106,7 +106,7 @@ window.GB.registerPage('analysis', function (cfg) {
                     <span class="dot" style="background:${window.safeColor(c.color)}"></span>
                     <div class="grow">
                         <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;"><span class="title">${esc(c.name)}</span><b class="num" style="font-size:14.5px">${won(c.amount)}</b></div>
-                        <div class="meta"><span>${c.share}%</span>${c.delta ? `<span style="color:${c.delta > 0 ? 'var(--expense)' : 'var(--good)'}">· ${signed(c.delta)}</span>` : ''}${c.prev_amount ? '· ' + (changeHtml(c) || '<span class="change muted">전월과 같음</span>') : ' · <span class="change muted">새로 생김</span>'}</div>
+                        <div class="meta"><span>${c.share}%</span>${c.prev_amount ? (c.delta ? `<span style="color:${c.delta > 0 ? 'var(--expense)' : 'var(--good)'}">· ${signed(c.delta)}</span>` : '') + '· ' + (changeHtml(c) || '<span class="change muted">전월과 같음</span>') : ' · <span class="change muted">새로 생김</span>'}</div>
                         <div class="bar"><span style="width:${max ? c.amount / max * 100 : 0}%;background:${window.safeColor(c.color)}"></span></div>
                     </div>${chevron}
                 </a>`).join('')}</div>
