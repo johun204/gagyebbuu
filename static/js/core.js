@@ -224,7 +224,13 @@
     // mount(CFG) 를 부른다. 화면이 떠날 때는 GB.onCleanup() 에 모아 둔 함수를 실행한다.
     window.GB = {
         pages: {},
-        registerPage: function (name, mount) { this.pages[name] = mount; },
+        booted: false,
+        registerPage: function (name, mount) {
+            this.pages[name] = mount;
+            // 부팅이 먼저 끝났는데(예: 부팅 셸이 document.write 로 문서를 바꾼 경우) 이 화면 스크립트가
+            // 나중에 등록되면, 스스로 한 번 그린다. 아니면 router 의 DOMContentLoaded 부팅이 그린다.
+            if (this.booted && window.GB_CFG && window.GB_CFG.page === name) this.mountPage();
+        },
         onCleanup: function (fn) {
             (window.__pageCleanup = window.__pageCleanup || []).push(fn);
         },
@@ -235,6 +241,7 @@
             window.__pageCleanup = [];
         },
         mountPage: function () {
+            this.booted = true;
             this.runCleanup();
             var cfg = window.GB_CFG;
             if (!cfg || !cfg.page) return;
