@@ -19,9 +19,11 @@ window.GB.registerPage('analysis', function (cfg) {
 
     function tiles(d) {
         const rate = d.savings_rate;
+        const b = d.pace;
+        const sub = b && b.budget ? `예산의 ${Math.round(b.spent / b.budget * 100)}%` : '이번 달';
         return `<div class="tiles">
-            <div class="tile"><div class="k">지출</div><div class="v">${window.wonShort(d.expense)}원</div><div class="s">${won(d.expense)}</div></div>
-            <div class="tile"><div class="k">수입</div><div class="v income-text">${window.wonShort(d.income)}원</div><div class="s">${won(d.income)}</div></div>
+            <div class="tile"><div class="k">지출</div><div class="v">${won(d.expense)}</div><div class="s">${sub}</div></div>
+            <div class="tile"><div class="k">수입</div><div class="v income-text">${won(d.income)}</div><div class="s">이번 달</div></div>
             <div class="tile"><div class="k">저축률</div><div class="v" style="color:${rate === null ? 'var(--text-3)' : rate >= 0 ? 'var(--good)' : 'var(--critical)'}">${rate === null ? '—' : rate + '%'}</div><div class="s">수입 대비</div></div>
         </div>`;
     }
@@ -104,7 +106,7 @@ window.GB.registerPage('analysis', function (cfg) {
                     <span class="dot" style="background:${window.safeColor(c.color)}"></span>
                     <div class="grow">
                         <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;"><span class="title">${esc(c.name)}</span><b class="num" style="font-size:14.5px">${won(c.amount)}</b></div>
-                        <div class="meta"><span>${c.share}%</span>${c.delta ? `<span style="color:${c.delta > 0 ? 'var(--expense)' : 'var(--good)'}">· ${signed(c.delta)}</span>` : ''}${changeHtml(c) ? '·' + changeHtml(c) : ''}${c.prev_amount ? `<span>· 전월 ${won(c.prev_amount)}</span>` : ''}</div>
+                        <div class="meta"><span>${c.share}%</span>${c.delta ? `<span style="color:${c.delta > 0 ? 'var(--expense)' : 'var(--good)'}">· ${signed(c.delta)}</span>` : ''}${c.prev_amount ? '· ' + (changeHtml(c) || '<span class="change muted">전월과 같음</span>') : ' · <span class="change muted">새로 생김</span>'}</div>
                         <div class="bar"><span style="width:${max ? c.amount / max * 100 : 0}%;background:${window.safeColor(c.color)}"></span></div>
                     </div>${chevron}
                 </a>`).join('')}</div>

@@ -223,7 +223,7 @@ html.is-offline .offline-bar { display: flex; }
 
 /* 상단 알림(종) 버튼 */
 .bell-btn { position: relative; }
-.bell-btn .bell-badge { position: absolute; top: 3px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--critical); color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; border: 2px solid var(--bg); box-sizing: content-box; }
+.bell-btn .bell-badge { position: absolute; top: 1px; right: -1px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 999px; background: var(--critical); color: #fff; font-size: 9.5px; font-weight: 700; line-height: 15px; text-align: center; border: 1.5px solid var(--bg); box-sizing: content-box; }
 
 /* ===== 차트 / 표 ===== */
 .chart-box { position: relative; width: 100%; }

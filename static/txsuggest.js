@@ -68,6 +68,14 @@
         activeInst = null;
     }
 
+    // Esc 로 분류 팝업 닫기 (리스너는 한 번만 등록한다)
+    if (!window.__txcatEscBound) {
+        window.__txcatEscBound = true;
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && overlay && overlay.classList.contains('active')) closeModal();
+        });
+    }
+
     /* 추천에 함께 보낼 금액·결제 시각 (시트에 없으면 생략) */
     function suggestParams(inst) {
         var cfg = inst.cfg;

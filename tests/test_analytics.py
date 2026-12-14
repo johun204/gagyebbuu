@@ -201,3 +201,25 @@ def test_recurring_places_finds_subscription_and_regular(make_ledger):
     regular = [r for r in d['recurring'] if r['kind'] == '단골']
     assert regular and regular[0]['count'] == 3 and '김밥천국' in regular[0]['title']
     assert '한번만' not in rec
+
+
+def test_pace_ignores_future_dated_entries_of_current_month(make_ledger):
+    """이번 달 페이스는 오늘까지 쓴 금액 기준 — 미래 날짜로 미리 넣은 내역은 빼고 계산한다."""
+    ledger, (a, _), cats = make_ledger()
+    _tx_at(ledger, a, cats['외식'], 2026, 9, 3, 12, 0, 60000)
+    _tx_at(ledger, a, cats['외식'], 2026, 9, 25, 12, 0, 900000)   # 아직 오지 않은 날짜
+    db.session.commit()
+    d = analysis_data(ledger, 2026, 9, today=datetime(2026, 9, 10))
+    assert d['expense'] == 960000                      # 이 달 총액에는 들어간다
+    assert d['pace']['spent'] == 60000                 # 페이스 계산에서는 빠진다
+    assert d['pace']['daily_avg'] == 6000
+    assert d['pace']['projected'] == 6000 * 30
+    home = home_data(ledger, 2026, 9, today=datetime(2026, 9, 10))
+    assert home['has_future'] is True
+    assert home['spending']['daily_avg'] == 6000
+
+    # 미래 내역이 없는 달은 그대로
+    _tx_at(ledger, a, cats['외식'], 2026, 8, 3, 12, 0, 30000)
+    db.session.commit()
+    past = home_data(ledger, 2026, 8, today=datetime(2026, 9, 10))
+    assert past['has_future'] is False

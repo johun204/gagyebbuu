@@ -19,7 +19,7 @@ window.GB.registerPage('home', function (cfg) {
         return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
     }
 
-    const periodText = d => d.is_current ? `${d.month}월 1일–${d.elapsed}일` : `${d.month}월`;
+    const periodText = d => (d.is_current && !d.has_future) ? `${d.month}월 1일–${d.elapsed}일` : `${d.month}월`;
 
     function deltaChip(d) {
         if (d.expense_change_pct === null || d.prev_expense_same === 0) return `<span class="delta flat">비교할 기록 없음</span>`;

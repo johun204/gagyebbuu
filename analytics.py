@@ -227,7 +227,9 @@ def spending_pace(txs, prev_txs, ctx, budget=0):
     이번 달이면 지나온 날까지, 지난 달이면 한 달 전체, 아직 오지 않은 달이면 0으로 센다.
     """
     dim, elapsed = ctx['days_in_month'], ctx['elapsed']
-    spent, prev = _expense(txs), _expense(prev_txs)
+    # 이번 달 페이스는 '오늘까지' 쓴 금액으로 낸다 (미래 날짜로 미리 넣어 둔 내역은 빼고)
+    scope = _upto_day(txs, elapsed) if ctx['is_current'] else txs
+    spent, prev = _expense(scope), _expense(prev_txs)
     days = elapsed if ctx['is_current'] else (0 if ctx['is_future'] else dim)
     daily_avg = round(spent / days) if days else 0
     # 지난 달은 이미 끝난 달이라 '예상'이 곧 실제 지출이다 (반올림 오차가 생기지 않게 그대로 쓴다)
@@ -464,6 +466,8 @@ def home_data(ledger, y, m, today=None):
     return {
         'year': y, 'month': m, **ctx,
         'expense': expense, 'income': income, 'net': income - expense,
+        # 이번 달에 미래 날짜로 넣어 둔 내역 (총액에는 들어가므로 '1일~오늘' 문구 대신 '12월 지출'로 보여준다)
+        'has_future': ctx['is_current'] and any(t.datetime_val.day > ctx['elapsed'] for t in txs),
         'prev_expense_same': prev_expense_same,
         'expense_change_pct': _pct_change(expense, prev_expense_same),
         'compare_label': '지난달 같은 기간' if ctx['is_current'] else '지난달',
