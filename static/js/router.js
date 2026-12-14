@@ -433,7 +433,9 @@
                 el.style.transition = 'none';
             }
             const dir = drag.dir;
-            const moved = dx * dir > 0 ? dx : dx * 0.28;   // 진행 방향으로 고정, 반대로 되돌리면 저항
+            // 진행 방향(왼쪽으로 밀면 다음 달)으로 고정하고, 반대로 되돌리면 저항만 준다
+            const inDir = dir > 0 ? dx < 0 : dx > 0;
+            const moved = inDir ? dx : dx * 0.28;
             drag.dx = moved;
             const vw = window.innerWidth;
             drag.el.style.transform = `translateX(${moved}px)`;

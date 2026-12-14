@@ -96,6 +96,29 @@ def test_touchmove_drag_follows_finger_and_snaps_back():
     assert 'window.swipeMonth(commit.dir);' in end
 
 
+def test_drag_direction_follows_the_finger():
+    """드래그는 손가락이 가는 쪽으로 그대로 따라와야 한다.
+    (방향 판정이 뒤집히면 실제 이동이 0.28배로 줄어 넘김이 되지 않는다 — 실제로 있었던 버그)"""
+    js = read(ROUTER)
+    move = js[js.index("document.addEventListener('touchmove'"):js.index("document.addEventListener('touchend'")]
+    assert 'const inDir = dir > 0 ? dx < 0 : dx > 0;' in move
+    assert 'const moved = inDir ? dx : dx * 0.28;' in move
+    assert 'drag.dx = moved;' in move
+    # 확정 판정도 그 값으로 한다 (화면 폭의 16%, 56~110px 사이)
+    end = js[js.index("document.addEventListener('touchend'"):js.index("document.addEventListener('click'")]
+    assert 'Math.abs(d.dx) >= Math.min(110, Math.max(56, window.innerWidth * 0.16))' in end
+
+
+def test_first_boot_waits_for_page_script_without_console_error():
+    """defer 스크립트가 도는 동안 readyState 가 이미 'interactive' 라서 router 가 화면 스크립트보다
+    먼저 붙을 수 있다. 그때 '알 수 없는 화면' 콘솔 에러를 남기지 않고, 등록될 때 registerPage 가 그린다."""
+    core = read(CORE)
+    fn = core[core.index('mountPage: function () {'):core.index('// 내역 한 줄')]
+    assert "if (document.readyState !== 'complete') return;" in fn
+    assert "console.error('알 수 없는 화면:', cfg.page);" in fn          # 진짜 모르는 화면은 그대로 알린다
+    assert 'this.booted = true;' in fn                                   # 등록되면 스스로 그리도록
+
+
 def test_ghost_and_pane_are_fixed_and_clipped():
     """옛 화면 그림자와 들어오는 새 화면은 fixed + overflow hidden 이라 문서 크기에 영향을 주지 않는다."""
     css = read(CSS)

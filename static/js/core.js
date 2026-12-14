@@ -318,6 +318,11 @@
             if (!cfg || !cfg.page) return;
             var mount = this.pages[cfg.page];
             if (typeof mount !== 'function') {
+                // defer 스크립트가 도는 동안에는 readyState 가 이미 'interactive' 라서 router 가
+                // 화면 스크립트(pages/*.js)보다 먼저 이 함수를 부를 수 있다. 그때는 조용히 넘기고,
+                // 화면 스크립트가 registerPage 로 등록되는 순간 스스로 한 번 그린다.
+                // (페이지가 다 불린 뒤에도 없으면 그건 진짜 모르는 화면이다)
+                if (document.readyState !== 'complete') return;
                 console.error('알 수 없는 화면:', cfg.page);
                 return;
             }
