@@ -70,16 +70,15 @@ window.GB.registerPage('transactions', function (cfg) {
             const label = $('tx-month-label');
             if (label) label.textContent = `${y}년 ${m}월`;
             window.setStoredMonth(y, m);
-            window.history.replaceState(window.history.state, '', `/transactions?year=${y}&month=${m}`);
-            localStorage.setItem('gb_last_page', `/transactions?year=${y}&month=${m}`);
             const r = monthRange(y, m);
             window.defaultStart = r.start; window.defaultEnd = r.end;
             $('search_start_date').value = r.start;
             $('search_end_date').value = r.end;
             $('filter-panel').classList.remove('open');
             updatePeriodText();
-            autoScrollDone = false;      // 이번 달로 돌아오면 다시 오늘 묶음으로 내려 준다
-            quietLoad = true;            // '최신 데이터 불러오는 중' 대신 목록 스켈레톤
+            syncUrl();                      // 새로고침·공유해도 보던 달과 필터가 유지되게
+            autoScrollDone = false;         // 이번 달로 돌아오면 다시 오늘 묶음으로 내려 준다
+            quietLoad = true;               // '최신 데이터 불러오는 중' 대세 목록 스켈레톤
             window.loadMoreResults(true).then(autoScrollToToday);
         };
         if (dir) window.slidePageShift(dir, run);
@@ -94,6 +93,19 @@ window.GB.registerPage('transactions', function (cfg) {
     window.swipeMonth = (dir) => window.txShift(dir);
 
     /* ===== 조회 기간·사람 필터 표시 ===== */
+    // 보던 달과 걸린 필터를 주소에 남긴다 (새로고침·공유·PWA 재진입에서 그대로)
+    function syncUrl() {
+        const params = new URLSearchParams();
+        params.set('year', window.txYear);
+        params.set('month', window.txMonth);
+        ['keyword', 'tx_type', 'transactor', 'category_id'].forEach(k => {
+            const v = $('search_' + (k === 'category_id' ? 'category_select' : k)).value;
+            if (v) params.set(k, v);
+        });
+        const url = `/transactions?${params.toString()}`;
+        window.history.replaceState(window.history.state, '', url);
+        localStorage.setItem('gb_last_page', url);
+    }
     const shortDate = v => v.slice(5).replace('-', '.');
     const fullDate = v => v.replace(/-/g, '.');
     function updatePeriodText() {
@@ -130,9 +142,15 @@ window.GB.registerPage('transactions', function (cfg) {
         $('search_transactor').value = name || '';
         syncPersonChips();
         updateActivePerson();
+        syncUrl();
         window.loadMoreResults(true);
     };
     window.clearPersonFilter = function () { window.setPersonFilter(''); };
+    // 사람 칩은 화면을 다시 그릴 때마다 새로 생기므로 버튼에 직접 리스너를 건다
+    // (onclick 속성에 이름을 넣으면 따음표/이모지가 섞일 때 깨진다)
+    document.querySelectorAll('.person-chips .chip').forEach(btn => {
+        btn.addEventListener('click', () => window.setPersonFilter(btn.dataset.person || ''));
+    });
 
     function syncTypeChips() {
         const v = $('search_tx_type').value;
@@ -298,5 +316,6 @@ window.GB.registerPage('transactions', function (cfg) {
     updateFilterCount();
     updatePeriodText();
     // 진입 후 첫 조회가 끝난 뒤에만 오늘 날짜로 자동 스크롤 (이후 필터·더보기·수정 때는 하지 않는다)
+    quietLoad = true;   // 첫 진입도 목록 스켈레톤으로 (상단 '불러오는 중' 알약 없이)
     window.loadMoreResults(true).then(autoScrollToToday);
 });

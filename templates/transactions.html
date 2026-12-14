@@ -34,9 +34,9 @@
         <div class="field">
             <span class="field-label">누가</span>
             <div class="chips person-chips" role="group" aria-label="사람">
-                <button type="button" class="chip" data-person="" onclick="window.setPersonFilter('')">전체</button>
+                <button type="button" class="chip" data-person="">전체</button>
                 {% for p in people %}
-                <button type="button" class="chip" data-person="{{ p.name }}" data-color="{{ p.color }}" onclick="window.setPersonFilter({{ p.name | tojson }})">
+                <button type="button" class="chip" data-person="{{ p.name }}" data-color="{{ p.color }}">
                     <span class="dot" style="background:{{ p.color }}"></span>{{ p.name }}
                 </button>
                 {% endfor %}

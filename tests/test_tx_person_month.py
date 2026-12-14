@@ -93,6 +93,17 @@ def test_transactions_page_falls_back_to_kst_today(make_ledger, client_for):
     assert f'{now.year}년 {now.month}월' in html
 
 
+def test_person_chips_are_wired_by_data_attribute():
+    """사람 칩은 data-person 으로 묶고 스크립트가 리스너를 건다 (이름을 인라인 onclick 에 넣으면 깨진다)."""
+    tx = read('static/js/pages/transactions.js')
+    assert "document.querySelectorAll('.person-chips .chip').forEach(btn => {" in tx
+    assert "window.setPersonFilter(btn.dataset.person || '')" in tx
+    assert "const v = $('search_transactor').value;" in tx
+    # 월을 옮겨도 보던 달과 사람 필터가 주소에 남는다
+    assert 'function syncUrl()' in tx and "params.set('transactor', v)" not in tx
+    assert "['keyword', 'tx_type', 'transactor', 'category_id'].forEach" in tx
+
+
 def test_transactions_page_has_month_header_and_period(make_ledger, client_for):
     _, (chulsoo, _), _ = make_ledger()
     c = client_for(chulsoo)
@@ -106,6 +117,8 @@ def test_transactions_page_has_month_header_and_period(make_ledger, client_for):
     # 상세 필터의 사람 선택
     assert 'data-person="철수"' in html and 'data-person="함께"' in html
     assert '<span class="dot"' in html                    # 사람 칩 옆 색 점
+    # 사람 이름을 onclick 속성에 넣지 않는다 (따음표·이모지가 섞이면 속성이 깨진다)
+    assert 'onclick="window.setPersonFilter' not in html
 
 
 def test_transactions_page_applies_person_from_query(make_ledger, client_for):
