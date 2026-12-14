@@ -455,7 +455,12 @@ def home_data(ledger, y, m, today=None):
     expense, income = _expense(b_txs), _income(b_txs)
     prev_expense_same = _expense(_budget_txs(ptxs_same))
 
+    spending = spending_pace(b_txs, _budget_txs(ptxs_same), ctx, ledger.monthly_budget or 0)
     budget = budget_status(ledger.monthly_budget or 0, expense, ctx)
+    if budget:
+        # 월말 예상과 하루 평균은 소비 페이스(오늘까지 쓴 금액 기준)와 같은 값을 쓴다
+        budget['projected'] = spending['projected']
+        budget['daily_avg'] = spending['daily_avg']
     cats, cat_total = category_breakdown(a_txs, _analysis_txs(ptxs_same), categories)
     people, _ = person_split(b_txs, tinfo)
     cat_budgets = category_budgets(categories, b_txs)
@@ -473,7 +478,7 @@ def home_data(ledger, y, m, today=None):
         'compare_label': '지난달 같은 기간' if ctx['is_current'] else '지난달',
         'budget': budget,
         # 이번 달 소비 페이스 (하루 평균·월말 예상) — 예산이 없어도 홈에서 보여준다
-        'spending': spending_pace(b_txs, _budget_txs(ptxs_same), ctx, ledger.monthly_budget or 0),
+        'spending': spending,
         'pace': {
             'current': cumulative_by_day(b_txs, ctx['days_in_month'], ctx['elapsed'] if ctx['is_current'] else None),
             'previous': cumulative_by_day(_budget_txs(ptxs), pdim),

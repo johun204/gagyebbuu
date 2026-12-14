@@ -20,7 +20,7 @@ window.GB.registerPage('analysis', function (cfg) {
     function tiles(d) {
         const rate = d.savings_rate;
         const b = d.pace;
-        const sub = b && b.budget ? `예산의 ${Math.round(b.spent / b.budget * 100)}%` : '이번 달';
+        const sub = b && b.budget ? `예산의 ${Math.round(d.expense / b.budget * 100)}%` : '이번 달';
         return `<div class="tiles">
             <div class="tile"><div class="k">지출</div><div class="v">${won(d.expense)}</div><div class="s">${sub}</div></div>
             <div class="tile"><div class="k">수입</div><div class="v income-text">${won(d.income)}</div><div class="s">이번 달</div></div>
