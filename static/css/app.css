@@ -396,3 +396,6 @@ body.page-bare { padding-bottom: 24px; }
 .features div + div { border-top: 1px solid var(--line); }
 .features b { color: var(--brand); width: 20px; text-align: center; }
 .kakao-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; max-width: 360px; background: #FEE500; color: #191919; border-radius: var(--r-md); padding: 15px; font-size: 16px; font-weight: 700; text-decoration: none; }
+
+/* 알림 화면: 하단에 붙는 '선택한 내역 등록' 바가 마지막 감지 항목을 가리지 않게 */
+#tab-detected { padding-bottom: 78px; }
