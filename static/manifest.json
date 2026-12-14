@@ -3,8 +3,8 @@
   "short_name": "가계쀼",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F4F5F8",
-  "theme_color": "#4F5BD5",
+  "background_color": "#F8FAFC",
+  "theme_color": "#2563EB",
   "icons": [
     {
       "src": "/static/icon-192.png",

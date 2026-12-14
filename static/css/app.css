@@ -9,14 +9,15 @@
 /* ===== 디자인 토큰 (라이트) ===== */
 :root {
     color-scheme: light;
-    --bg: #F6F7F9; --surface: #FFFFFF; --surface-2: #F3F4F6; --surface-3: #E8EAED;
-    --line: #E7E9ED; --line-strong: #D6D9E0;
-    --text: #111317; --text-2: #4A5160; --text-3: #7C8494;
-    --brand: #2563EB; --brand-strong: #1D4ED8; --brand-soft: #EEF3FF; --on-brand: #FFFFFF;
-    --income: #2563EB; --income-soft: #EEF3FF; --expense: #E5484D; --expense-soft: #FDEEEE;
-    --good: #0F7B57; --good-soft: #E9F7F1; --warning: #B45309; --warning-soft: #FEF4E6;
-    --critical: #D92D20; --critical-soft: #FDEDEC; --info: #4A5160; --info-soft: #F3F4F6;
-    --track: #ECEEF2; --overlay: rgba(17, 19, 24, .42);
+    /* 아이콘(로열 블루 #2563EB)과 같은 색 계열: 블루 + 슬레이트 뉴트럴 */
+    --bg: #F8FAFC; --surface: #FFFFFF; --surface-2: #F1F5F9; --surface-3: #E2E8F0;
+    --line: #E2E8F0; --line-strong: #CBD5E1;
+    --text: #0F172A; --text-2: #475569; --text-3: #64748B;
+    --brand: #2563EB; --brand-strong: #1D4ED8; --brand-soft: #EFF6FF; --on-brand: #FFFFFF;
+    --income: #2563EB; --income-soft: #EFF6FF; --expense: #DC2626; --expense-soft: #FEF2F2;
+    --good: #047857; --good-soft: #ECFDF5; --warning: #B45309; --warning-soft: #FFFBEB;
+    --critical: #DC2626; --critical-soft: #FEF2F2; --info: #475569; --info-soft: #F1F5F9;
+    --track: #E9EFF6; --overlay: rgba(15, 23, 42, .42);
     --shadow: 0 1px 2px rgba(17, 24, 39, .03);
     --shadow-lg: 0 -1px 0 var(--line), 0 -12px 40px rgba(17, 24, 39, .12);
     --font-sans: Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
@@ -32,27 +33,27 @@
 @media (prefers-color-scheme: dark) {
     :root:where(:not([data-theme="light"])) {
         color-scheme: dark;
-        --bg: #111315; --surface: #17191C; --surface-2: #1F2226; --surface-3: #272B30;
-        --line: #2A2E34; --line-strong: #383D45;
-        --text: #F1F3F5; --text-2: #B4BAC4; --text-3: #8A919D;
-        --brand: #4F8DF7; --brand-strong: #6BA0FF; --brand-soft: #16233B; --on-brand: #0B0D10;
-        --income: #6BA0FF; --income-soft: #16233B; --expense: #FF6B6B; --expense-soft: #33191A;
-        --good: #2FB089; --good-soft: #12261F; --warning: #F0A44A; --warning-soft: #2C2315;
-        --critical: #FF6B6B; --critical-soft: #33191A; --info: #B4BAC4; --info-soft: #1F2226;
-        --track: #262A2F; --overlay: rgba(0, 0, 0, .62);
+        --bg: #111315; --surface: #171A1F; --surface-2: #1F2329; --surface-3: #272C33;
+        --line: #2A2F37; --line-strong: #3A404A;
+        --text: #EDF1F5; --text-2: #B4BCC8; --text-3: #8A94A3;
+        --brand: #3B82F6; --brand-strong: #60A5FA; --brand-soft: #172554; --on-brand: #0B0D10;
+        --income: #60A5FA; --income-soft: #172554; --expense: #F87171; --expense-soft: #341A1A;
+        --good: #34D399; --good-soft: #0F2A22; --warning: #FBBF24; --warning-soft: #2E2413;
+        --critical: #F87171; --critical-soft: #341A1A; --info: #B4BCC8; --info-soft: #1F2329;
+        --track: #262C36; --overlay: rgba(0, 0, 0, .62);
         --shadow: none; --shadow-lg: 0 -1px 0 var(--line), 0 -12px 40px rgba(0, 0, 0, .5);
     }
 }
 :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #111315; --surface: #17191C; --surface-2: #1F2226; --surface-3: #272B30;
-    --line: #2A2E34; --line-strong: #383D45;
-    --text: #F1F3F5; --text-2: #B4BAC4; --text-3: #8A919D;
-    --brand: #4F8DF7; --brand-strong: #6BA0FF; --brand-soft: #16233B; --on-brand: #0B0D10;
-    --income: #6BA0FF; --income-soft: #16233B; --expense: #FF6B6B; --expense-soft: #33191A;
-    --good: #2FB089; --good-soft: #12261F; --warning: #F0A44A; --warning-soft: #2C2315;
-    --critical: #FF6B6B; --critical-soft: #33191A; --info: #B4BAC4; --info-soft: #1F2226;
-    --track: #262A2F; --overlay: rgba(0, 0, 0, .62);
+    --bg: #111315; --surface: #171A1F; --surface-2: #1F2329; --surface-3: #272C33;
+    --line: #2A2F37; --line-strong: #3A404A;
+    --text: #EDF1F5; --text-2: #B4BCC8; --text-3: #8A94A3;
+    --brand: #3B82F6; --brand-strong: #60A5FA; --brand-soft: #172554; --on-brand: #0B0D10;
+    --income: #60A5FA; --income-soft: #172554; --expense: #F87171; --expense-soft: #341A1A;
+    --good: #34D399; --good-soft: #0F2A22; --warning: #FBBF24; --warning-soft: #2E2413;
+    --critical: #F87171; --critical-soft: #341A1A; --info: #B4BCC8; --info-soft: #1F2329;
+    --track: #262C36; --overlay: rgba(0, 0, 0, .62);
     --shadow: none; --shadow-lg: 0 -1px 0 var(--line), 0 -12px 40px rgba(0, 0, 0, .5);
 }
 

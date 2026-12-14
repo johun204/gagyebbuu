@@ -12,6 +12,6 @@
         <item name="android:colorAccent">@color/brand</item>
         <item name="android:colorPrimary">@color/brand</item>
     </style>
-    <color name="brand">#8F98FF</color>
-    <color name="app_bg">#0F1115</color>
+    <color name="brand">#3B82F6</color>
+    <color name="app_bg">#111315</color>
 </resources>

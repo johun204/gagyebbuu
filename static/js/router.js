@@ -56,7 +56,7 @@
         };
         window.syncThemeColor = function() {
             const meta = document.getElementById('meta-theme-color');
-            if (meta) meta.setAttribute('content', window.cssVar('--bg') || '#F4F5F8');
+            if (meta) meta.setAttribute('content', window.cssVar('--bg') || '#F8FAFC');
         };
         window.syncThemeColor();
         if (window.matchMedia) {

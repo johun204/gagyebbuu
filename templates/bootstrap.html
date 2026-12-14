@@ -11,7 +11,7 @@
     <meta property="og:url" content="{{ request.url }}">
 
     <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-    <meta name="theme-color" content="#F6F7F9">
+    <meta name="theme-color" content="#F8FAFC">
     <script>
         (function() { try { var t = localStorage.getItem('gb_theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();
         // 모바일 확대/당겨서 새로고침 방지
@@ -28,10 +28,10 @@
         })();
     </script>
     <style>
-        :root { --bg: #F6F7F9; --surface: #FFFFFF; --text: #111317; --text-2: #4A5160; --line: #E7E9ED; --brand: #2563EB; --on-brand: #fff;
+        :root { --bg: #F8FAFC; --surface: #FFFFFF; --text: #0F172A; --text-2: #475569; --line: #E2E8F0; --brand: #2563EB; --on-brand: #fff;
                 --font-sans: Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif; }
-        @media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) { --bg: #111315; --surface: #17191C; --text: #F1F3F5; --text-2: #B4BAC4; --line: #2A2E34; --brand: #4F8DF7; --on-brand: #0B0D10; } }
-        :root[data-theme="dark"] { --bg: #111315; --surface: #17191C; --text: #F1F3F5; --text-2: #B4BAC4; --line: #2A2E34; --brand: #4F8DF7; --on-brand: #0B0D10; }
+        @media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) { --bg: #111315; --surface: #171A1F; --text: #EDF1F5; --text-2: #B4BCC8; --line: #2A2F37; --brand: #3B82F6; --on-brand: #0B0D10; } }
+        :root[data-theme="dark"] { --bg: #111315; --surface: #171A1F; --text: #EDF1F5; --text-2: #B4BCC8; --line: #2A2F37; --brand: #3B82F6; --on-brand: #0B0D10; }
         html { background: var(--bg); }
         /* 당겨서 새로고침·화면 끝 바운스 방지, 두 손가락 확대·더블탭 확대 방지 */
         html, body { overscroll-behavior: none; }
