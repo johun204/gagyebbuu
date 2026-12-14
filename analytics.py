@@ -365,7 +365,8 @@ def recurring_places(txs, cat_name, limit=6):
             'kind': kind, 'last_date': items[-1].datetime_val.strftime('%m.%d'),
             'same_amount': spread <= 0.1,
         })
-    rows.sort(key=lambda r: (-r['count'], -r['total']))
+    # 구독·정기 결제 후보를 먼저 (계획서가 강조한 순서), 그다음 자주 쓴 곳 순
+    rows.sort(key=lambda r: (0 if r['kind'] == '정기' else 1, -r['count'], -r['total']))
     return rows[:limit]
 
 

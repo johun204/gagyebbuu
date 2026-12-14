@@ -162,7 +162,7 @@ window.GB.registerPage('analysis', function (cfg) {
                         <div class="meta">${esc(r.category)} · ${r.count}회 · 최근 ${esc(r.last_date)}${r.kind === '정기' && r.interval_days ? ` · ${r.interval_days}일 간격` : ''}</div></div>
                     <div class="amt">${won(r.avg)}<small>평균</small></div>
                 </a>`).join('')}
-            <p class="caption" style="margin-top:10px;">같은 곳에서 반복되는 결제예요. 누르면 내역을 볼 수 있어요.</p>
+            <p class="caption" style="margin-top:10px;">정기 결제로 보이는 것부터 보여드려요. 같은 곳에서 되풀이된 결제이고, 누르면 내역을 볼 수 있어요.</p>
         </div>`;
     }
 
