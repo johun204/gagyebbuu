@@ -1,4 +1,4 @@
-/* analysis.js — 분석(카테고리·추이·요일)
+/* analysis.js — 분석(소비 페이스·분류 증감·평일/주말·시간대·반복 지출·추이)
    화면 값은 base.html/템플릿이 window.GB_CFG 로 넘기고, router 가 GB.mountPage() 로 이 파일의 mount 를 부른다. */
 window.GB.registerPage('analysis', function (cfg) {
     const initial = cfg.initial;
@@ -15,13 +15,48 @@ window.GB.registerPage('analysis', function (cfg) {
     const changeHtml = c => (c.change_pct !== null && c.change_pct !== 0)
         ? `<span class="change ${c.change_pct > 0 ? 'up' : 'down'}">${c.change_pct > 0 ? '▲' : '▼'}${Math.abs(c.change_pct)}%</span>`
         : (c.prev_amount === 0 ? '<span class="change muted">새로 생김</span>' : '');
+    const signed = n => `${n > 0 ? '+' : '−'}${won(Math.abs(n))}`;
 
     function tiles(d) {
         const rate = d.savings_rate;
         return `<div class="tiles">
-            <div class="tile"><div class="k">수입</div><div class="v income-text">${window.wonShort(d.income)}원</div><div class="s">${won(d.income)}</div></div>
             <div class="tile"><div class="k">지출</div><div class="v">${window.wonShort(d.expense)}원</div><div class="s">${won(d.expense)}</div></div>
-            <div class="tile"><div class="k">저축률</div><div class="v" style="color:${rate === null ? 'var(--text-3)' : rate >= 0 ? 'var(--good)' : 'var(--critical)'}">${rate === null ? '-' : rate + '%'}</div><div class="s">수입 대비 남은 돈</div></div>
+            <div class="tile"><div class="k">수입</div><div class="v income-text">${window.wonShort(d.income)}원</div><div class="s">${won(d.income)}</div></div>
+            <div class="tile"><div class="k">저축률</div><div class="v" style="color:${rate === null ? 'var(--text-3)' : rate >= 0 ? 'var(--good)' : 'var(--critical)'}">${rate === null ? '—' : rate + '%'}</div><div class="s">수입 대비</div></div>
+        </div>`;
+    }
+
+    /* 소비 페이스: 하루 평균 → 월말 예상 → 예산 대비 여유/초과 → 전월 동기간 대비 */
+    function paceCard(d) {
+        const p = d.pace;
+        if (!p || !p.has_data) return '';
+        const room = p.projected_budget_room;
+        const dpt = p.diff_pct;
+        const badge = dpt === null ? `<span class="delta flat">전월 기록 없음</span>`
+            : dpt === 0 ? `<span class="delta flat">전월과 같아요</span>`
+            : `<span class="delta ${dpt > 0 ? 'up' : 'down'}">${dpt > 0 ? '▲' : '▼'} ${Math.abs(dpt)}%</span>`;
+        const proj = p.is_current
+            ? `이 속도면 ${p.days_in_month}일까지 약 <b style="color:var(--text)">${won(p.projected)}</b> 쓸 것으로 보여요`
+            : p.is_future ? '아직 오지 않은 달이에요' : `${p.days_in_month}일 동안 쓴 금액이에요`;
+        const budgetLine = room === null ? '' : room >= 0
+            ? `<div class="kv"><div class="k">예산 대비</div><div class="v" style="color:var(--good)">${won(room)} 남음</div><div class="s">예산 ${won(p.budget)}</div></div>`
+            : `<div class="kv"><div class="k">예산 대비</div><div class="v" style="color:var(--expense)">${won(-room)} 초과</div><div class="s">예산 ${won(p.budget)}</div></div>`;
+        return `<div class="card pace-card">
+            <div class="section-head"><h2>소비 페이스</h2><span class="caption">${p.is_current ? `${p.elapsed}일 지남 / ${p.days_in_month}일` : `${p.days_in_month}일 마감`}</span></div>
+            <div class="pace-head">
+                <div><div class="caption">하루 평균 지출</div><div class="pace-value">${won(p.daily_avg).replace('원', '<small>원</small>')}</div></div>
+                ${badge}
+            </div>
+            <div class="hero-sub">${proj}</div>
+            <div class="pace-grid">
+                <div class="kv"><div class="k">${p.is_current ? '월말 예상' : '지출 합계'}</div><div class="v">${p.projected === null ? '—' : won(p.projected)}</div>
+                    <div class="s">${p.is_current ? `남은 ${p.days_left}일` : p.compare_label}</div></div>
+                ${budgetLine}
+                <div class="kv"><div class="k">${esc(p.compare_label)}</div><div class="v">${won(p.prev_amount)}</div>
+                    <div class="s">${p.diff === 0 ? '같아요' : `${signed(p.diff)}`}</div></div>
+                <div class="kv"><div class="k">${esc(p.compare_label)} 하루 평균</div><div class="v">${won(p.prev_daily_avg)}</div>
+                    <div class="s">지금 ${won(p.daily_avg)}</div></div>
+            </div>
         </div>`;
     }
 
@@ -30,16 +65,25 @@ window.GB.registerPage('analysis', function (cfg) {
         let note = '';
         if (d.trend_avg > 0) {
             const diff = cur.expense - d.trend_avg;
-            note = `최근 ${d.trend.length - 1}개월 평균 <b>${won(d.trend_avg)}</b> 대비 ${diff >= 0 ? `<b class="expense-text">${won(diff)} 많아요</b>` : `<b class="income-text">${won(-diff)} 적어요</b>`}${d.is_current ? ' (이번 달은 진행 중)' : ''}`;
+            note = `최근 ${d.trend.length - 1}개월 평균 <b style="color:var(--text)">${won(d.trend_avg)}</b> 대비 ${diff >= 0 ? `<b class="expense-text">${won(diff)} 많아요</b>` : `<b class="income-text">${won(-diff)} 적어요</b>`}${d.is_current ? ' (이번 달은 진행 중)' : ''}`;
         }
         return `<div class="card">
             <div class="section-head"><h2>월별 지출 추이</h2><button type="button" class="toggle-table" onclick="document.getElementById('trend-table').hidden = !document.getElementById('trend-table').hidden">표로 보기</button></div>
             ${note ? `<p class="caption" style="margin:-6px 0 10px;">${note}</p>` : ''}
-            <div class="chart-box" style="height: 200px;"><canvas id="trend-chart" role="img" aria-label="최근 ${d.trend.length}개월 지출 막대 그래프"></canvas></div>
+            <div class="chart-box" style="height: 180px;"><canvas id="trend-chart" role="img" aria-label="최근 ${d.trend.length}개월 지출 막대 그래프"></canvas></div>
             <div class="legend"><span><i style="background:var(--brand)"></i>${d.month}월</span><span><i style="background:var(--surface-3)"></i>이전 달</span>${d.trend_avg ? '<span><i class="line" style="background:var(--text-3)"></i>최근 평균</span>' : ''}</div>
             <table class="data" id="trend-table" hidden><thead><tr><th>월</th><th>수입</th><th>지출</th><th>수입−지출</th></tr></thead><tbody>
                 ${d.trend.map(t => `<tr><td>${t.year}.${t.month}</td><td>${won(t.income)}</td><td>${won(t.expense)}</td><td>${won(t.income - t.expense)}</td></tr>`).join('')}</tbody></table>
         </div>`;
+    }
+
+    function moversLine(d) {
+        const m = d.movers || {};
+        const parts = [];
+        if (m.up) parts.push(`<b style="color:var(--expense)">${esc(m.up.name)}</b> ${signed(m.up.delta)} 늘었어요`);
+        if (m.down) parts.push(`<b style="color:var(--good)">${esc(m.down.name)}</b> ${signed(m.down.delta)} 줄었어요`);
+        if (!parts.length) return '';
+        return `<p class="caption" style="margin:-6px 0 12px;">${parts.join(' · ')}</p>`;
     }
 
     function categoryCard(d) {
@@ -51,18 +95,70 @@ window.GB.registerPage('analysis', function (cfg) {
         const segs = top.map(c => ({name: c.name, amount: c.amount, color: window.safeColor(c.color)}));
         if (rest > 0) segs.push({name: '기타', amount: rest, color: 'var(--text-3)'});
         return `<div class="card">
-            <div class="section-head"><h2>카테고리별 지출</h2><span class="caption">${esc(d.compare_label)} 대비</span></div>
-            <div class="stack" role="img" aria-label="카테고리 구성비: ${segs.map(s => `${esc(s.name)} ${Math.round(s.amount / d.category_total * 100)}%`).join(', ')}">
+            <div class="section-head"><h2>분류별 지출</h2><span class="caption">${esc(d.compare_label)} 대비</span></div>
+            ${moversLine(d)}
+            <div class="stack" role="img" aria-label="분류 구성비: ${segs.map(s => `${esc(s.name)} ${Math.round(s.amount / d.category_total * 100)}%`).join(', ')}">
                 ${segs.map(s => `<span style="width:${s.amount / d.category_total * 100}%;background:${s.color}"></span>`).join('')}</div>
-            <div class="list" style="margin-top:6px;">${d.categories.map(c => `
+            <div class="list" style="margin-top:8px;">${d.categories.map(c => `
                 <a class="list-row cat-row" href="/transactions?category_id=${c.id}&year=${d.year}&month=${d.month}&tx_type=지출">
                     <span class="dot" style="background:${window.safeColor(c.color)}"></span>
                     <div class="grow">
-                        <div style="display:flex;justify-content:space-between;gap:8px;"><span class="title">${esc(c.name)}</span><b class="num">${won(c.amount)}</b></div>
-                        <div class="meta"><span>${c.share}%</span>${changeHtml(c) ? '·' + changeHtml(c) : ''}${c.prev_amount ? `<span>· 지난달 ${won(c.prev_amount)}</span>` : ''}</div>
-                        <div class="bar"><span style="width:${max ? c.amount / max * 100 : 0}%"></span></div>
+                        <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;"><span class="title">${esc(c.name)}</span><b class="num" style="font-size:14.5px">${won(c.amount)}</b></div>
+                        <div class="meta"><span>${c.share}%</span>${c.delta ? `<span style="color:${c.delta > 0 ? 'var(--expense)' : 'var(--good)'}">· ${signed(c.delta)}</span>` : ''}${changeHtml(c) ? '·' + changeHtml(c) : ''}${c.prev_amount ? `<span>· 전월 ${won(c.prev_amount)}</span>` : ''}</div>
+                        <div class="bar"><span style="width:${max ? c.amount / max * 100 : 0}%;background:${window.safeColor(c.color)}"></span></div>
                     </div>${chevron}
                 </a>`).join('')}</div>
+        </div>`;
+    }
+
+    /* 평일/주말 + 시간대별 소비 패턴 */
+    function patternCard(d) {
+        const ww = d.weekday_weekend || {};
+        const tod = d.time_of_day || {rows: []};
+        const hasSplit = ww.weekday && (ww.weekday.amount || ww.weekend.amount);
+        if (!hasSplit && !tod.total) return '';
+        const wd = ww.weekday || {}, we = ww.weekend || {};
+        const ratioText = ww.ratio === null || ww.ratio === undefined ? '' :
+            ww.ratio >= 1 ? `주말 하루 평균이 평일의 <b style="color:var(--text)">${ww.ratio}배</b>` :
+            `평일 하루 평균이 주말의 <b style="color:var(--text)">${(1 / ww.ratio).toFixed(1)}배</b>`;
+        const maxAmt = Math.max(1, ...tod.rows.map(r => r.amount));
+        return `<div class="card">
+            <div class="section-head"><h2>평일 · 주말</h2><span class="caption">${esc(d.compare_label)}</span></div>
+            ${ratioText ? `<p class="caption" style="margin:-6px 0 10px;">${ratioText}</p>` : ''}
+            <div class="split-row">
+                <div class="split-box"><div class="k">평일 <span>${wd.days || 0}일</span></div>
+                    <div class="v">${won(wd.amount || 0)}</div>
+                    <div class="s">하루 ${won(wd.per_day || 0)} · 건당 ${won(wd.per_tx || 0)}</div></div>
+                <div class="split-box"><div class="k">주말 <span>${we.days || 0}일</span></div>
+                    <div class="v">${won(we.amount || 0)}</div>
+                    <div class="s">하루 ${won(we.per_day || 0)} · 건당 ${won(we.per_tx || 0)}</div></div>
+            </div>
+            <div class="divider"></div>
+            <div class="section-head" style="margin-bottom:2px;"><h2 style="font-size:13.5px;">시간대별 지출</h2>
+                <span class="caption">${tod.top ? `${tod.top}에 가장 많아요` : ''}</span></div>
+            ${tod.rows.map(r => `
+                <div class="tod-row">
+                    <div class="label">${esc(r.label)}<small>${esc(r.range)}</small></div>
+                    <div class="track"><span style="width:${r.amount ? Math.max(3, r.amount / maxAmt * 100) : 0}%;background:${r.key === 'night' ? 'var(--brand-strong)' : 'var(--brand)'}"></span></div>
+                    <div class="val">${r.amount ? won(r.amount) : '—'}<small>${r.count ? `${r.count}건 · ${r.share}%` : '기록 없음'}</small></div>
+                </div>`).join('')}
+        </div>`;
+    }
+
+    /* 반복/단골 지출: 구독·정기 결제 후보 + 자주 가는 곳 */
+    function recurringCard(d) {
+        const rows = d.recurring || [];
+        if (!rows.length) return '';
+        return `<div class="card">
+            <div class="section-head"><h2>반복되는 지출</h2><span class="caption">최근 3개월</span></div>
+            ${rows.map(r => `
+                <a class="recur-row" href="/transactions?keyword=${encodeURIComponent(r.title)}&year=${d.year}&month=${d.month}">
+                    <span class="kind ${r.kind === '정기' ? '' : 'regular'}">${esc(r.kind)}</span>
+                    <div class="grow"><div class="title">${esc(r.title)}</div>
+                        <div class="meta">${esc(r.category)} · ${r.count}회 · 최근 ${esc(r.last_date)}${r.kind === '정기' && r.interval_days ? ` · ${r.interval_days}일 간격` : ''}</div></div>
+                    <div class="amt">${won(r.avg)}<small>평균</small></div>
+                </a>`).join('')}
+            <p class="caption" style="margin-top:10px;">같은 곳에서 반복되는 결제예요. 누르면 내역을 볼 수 있어요.</p>
         </div>`;
     }
 
@@ -70,9 +166,9 @@ window.GB.registerPage('analysis', function (cfg) {
         if (!d.weekdays.some(w => w.total > 0)) return '';
         const top = d.weekdays.reduce((a, b) => b.average > a.average ? b : a);
         return `<div class="card">
-            <div class="section-head"><h2>요일별 하루 평균 지출</h2></div>
+            <div class="section-head"><h2>요일별 하루 평균</h2></div>
             <p class="caption" style="margin:-6px 0 10px;"><b style="color:var(--text)">${top.label}요일</b>에 가장 많이 써요 · 평균 ${won(top.average)}</p>
-            <div class="chart-box" style="height: 170px;"><canvas id="weekday-chart" role="img" aria-label="요일별 하루 평균 지출: ${d.weekdays.map(w => `${w.label} ${won(w.average)}`).join(', ')}"></canvas></div>
+            <div class="chart-box" style="height: 160px;"><canvas id="weekday-chart" role="img" aria-label="요일별 하루 평균 지출: ${d.weekdays.map(w => `${w.label} ${won(w.average)}`).join(', ')}"></canvas></div>
         </div>`;
     }
 
@@ -84,8 +180,8 @@ window.GB.registerPage('analysis', function (cfg) {
                 <div class="list-row" style="align-items:flex-start;cursor:default;">
                     <span class="dot" style="background:${window.safeColor(p.color)};margin-top:6px;"></span>
                     <div class="grow">
-                        <div style="display:flex;justify-content:space-between;gap:8px;"><span class="title">${esc(p.name)}</span><b class="num">${won(p.amount)} <span class="muted" style="font-weight:600">${p.share}%</span></b></div>
-                        <div class="chips" style="margin-top:6px;">${p.top_categories.map(tc => `<span class="chip" style="cursor:default;padding:5px 9px;">${esc(tc.name)} ${window.wonShort(tc.amount)}</span>`).join('')}</div>
+                        <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;"><span class="title">${esc(p.name)}</span><b class="num" style="font-size:14.5px">${won(p.amount)} <span class="muted" style="font-weight:600;font-size:12px">${p.share}%</span></b></div>
+                        <div class="chips" style="margin-top:6px;">${p.top_categories.map(tc => `<span class="chip" style="cursor:default;padding:4px 8px;font-size:11.5px;">${esc(tc.name)} ${window.wonShort(tc.amount)}</span>`).join('')}</div>
                     </div>
                 </div>`).join('')}</div>
         </div>`;
@@ -98,8 +194,8 @@ window.GB.registerPage('analysis', function (cfg) {
             <div class="list">${d.places.map((p, i) => `
                 <a class="list-row" href="/transactions?keyword=${encodeURIComponent(p.title)}&year=${d.year}&month=${d.month}">
                     <span class="rank">${i + 1}</span>
-                    <div class="grow"><div class="title">${esc(p.title)}</div><div class="meta">${p.count}회 · 1회 평균 ${won(p.amount / p.count)}</div></div>
-                    <b class="num">${won(p.amount)}</b>
+                    <div class="grow"><div class="title">${esc(p.title)}</div><div class="meta">${p.count}회 · 건당 평균 ${won(p.amount / p.count)}</div></div>
+                    <b class="num" style="font-size:14.5px">${won(p.amount)}</b>
                 </a>`).join('')}</div>
         </div>`;
     }
@@ -107,13 +203,13 @@ window.GB.registerPage('analysis', function (cfg) {
     function bigCard(d) {
         if (!d.top_expenses.length) return '';
         return `<div class="card">
-            <div class="section-head"><h2>큰 지출 TOP ${d.top_expenses.length}</h2></div>
+            <div class="section-head"><h2>큰 지출</h2><span class="caption">금액 순 ${d.top_expenses.length}건</span></div>
             <div class="list">${d.top_expenses.map((t, i) => `
                 <button type="button" class="list-row" onclick="window.anEdit(${t.id})">
                     <span class="rank">${i + 1}</span>
                     <div class="grow"><div class="title">${esc(t.title || t.category)}</div>
                         <div class="meta">${esc(t.category)} · ${esc(t.transactor)} · ${t.date.slice(5).replace('-', '.')}</div></div>
-                    <b class="num">${won(t.amount)}</b>
+                    <b class="num" style="font-size:14.5px">${won(t.amount)}</b>
                 </button>`).join('')}</div>
         </div>`;
     }
@@ -129,15 +225,16 @@ window.GB.registerPage('analysis', function (cfg) {
                 labels: d.trend.map(t => t.label),
                 datasets: [
                     { label: '지출', data: d.trend.map(t => t.expense), backgroundColor: d.trend.map((_, i) => i === n - 1 ? brand : gray),
-                      borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', maxBarThickness: 24, order: 2 },
-                    ...(d.trend_avg ? [{ type: 'line', label: '평균', data: d.trend.map(() => d.trend_avg), borderColor: ink, borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0, order: 1 }] : []),
+                      borderRadius: 4, borderSkipped: 'bottom', maxBarThickness: 22, order: 2 },
+                    ...(d.trend_avg ? [{ type: 'line', label: '평균', data: d.trend.map(() => d.trend_avg), borderColor: ink, borderWidth: 1, borderDash: [3, 3], pointRadius: 0, pointHoverRadius: 0, order: 1 }] : []),
                 ],
             },
             options: {
                 maintainAspectRatio: false,
+                layout: { padding: { top: 12 } },
                 scales: {
-                    x: { grid: { display: false }, border: { color: window.cssVar('--line-strong') } },
-                    y: { beginAtZero: true, grid: { color: window.cssVar('--line') }, border: { display: false }, ticks: { maxTicksLimit: 4, callback: v => window.wonShort(v) } },
+                    x: { grid: { display: false }, border: { color: window.cssVar('--line') } },
+                    y: { beginAtZero: true, grid: { color: window.cssVar('--line'), drawTicks: false }, border: { display: false }, ticks: { maxTicksLimit: 4, padding: 6, callback: v => window.wonShort(v) } },
                 },
                 plugins: { tooltip: { callbacks: { label: it => ` ${it.dataset.label} ${won(it.raw)}` } } },
             },
@@ -146,7 +243,7 @@ window.GB.registerPage('analysis', function (cfg) {
                 const meta = chart.getDatasetMeta(0), bar = meta.data[n - 1];
                 if (!bar) return;
                 const ctx = chart.ctx; ctx.save();
-                ctx.font = `700 12px ${Chart.defaults.font.family}`; ctx.fillStyle = window.cssVar('--text'); ctx.textAlign = 'center';
+                ctx.font = `700 11.5px ${Chart.defaults.font.family}`; ctx.fillStyle = window.cssVar('--text'); ctx.textAlign = 'center';
                 ctx.fillText(window.wonShort(d.trend[n - 1].expense), bar.x, bar.y - 6); ctx.restore();
             } }],
         });
@@ -160,12 +257,12 @@ window.GB.registerPage('analysis', function (cfg) {
         window.appCharts.weekday = new Chart(el, {
             type: 'bar',
             data: { labels: d.weekdays.map(w => w.label), datasets: [{ label: '하루 평균', data: d.weekdays.map(w => w.average),
-                backgroundColor: d.weekdays.map(w => w.average === maxAvg ? brand : gray), borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', maxBarThickness: 24 }] },
+                backgroundColor: d.weekdays.map(w => w.average === maxAvg ? brand : gray), borderRadius: 4, borderSkipped: 'bottom', maxBarThickness: 22 }] },
             options: {
                 maintainAspectRatio: false,
                 scales: {
-                    x: { grid: { display: false }, border: { color: window.cssVar('--line-strong') } },
-                    y: { beginAtZero: true, grid: { color: window.cssVar('--line') }, border: { display: false }, ticks: { maxTicksLimit: 3, callback: v => window.wonShort(v) } },
+                    x: { grid: { display: false }, border: { color: window.cssVar('--line') } },
+                    y: { beginAtZero: true, grid: { color: window.cssVar('--line'), drawTicks: false }, border: { display: false }, ticks: { maxTicksLimit: 3, padding: 6, callback: v => window.wonShort(v) } },
                 },
                 plugins: { tooltip: { callbacks: { label: it => { const w = d.weekdays[it.dataIndex]; return ` 하루 평균 ${won(w.average)} (${w.days}일, 합계 ${won(w.total)})`; } } } },
             },
@@ -178,11 +275,11 @@ window.GB.registerPage('analysis', function (cfg) {
         Object.values(window.appCharts || {}).forEach(c => c && c.destroy());
         window.appCharts = {};
         const body = document.getElementById('an-body');
-        body.innerHTML = tiles(d) + trendCard(d) + (d.has_data
-            ? categoryCard(d) + weekdayCard(d) + peopleCard(d) + placesCard(d) + bigCard(d)
-            : `<div class="card"><div class="empty"><p style="font-size:16px;font-weight:700;color:var(--text);margin-bottom:4px;">${d.month}월에 기록된 내역이 없어요</p><p>내역이 쌓이면 카테고리·요일·장소별 분석을 보여드려요.</p></div></div>`);
-        drawTrend(d);
-        drawWeekday(d);
+        body.innerHTML = tiles(d) + (d.has_data
+            ? paceCard(d) + trendCard(d) + categoryCard(d) + patternCard(d) + recurringCard(d)
+              + weekdayCard(d) + peopleCard(d) + placesCard(d) + bigCard(d)
+            : `<div class="card"><div class="empty"><p style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:4px;">${d.month}월에 기록된 내역이 없어요</p><p>내역이 쌓이면 소비 페이스·분류·시간대별 분석을 보여드려요.</p></div></div>`);
+        if (d.has_data) { drawTrend(d); drawWeekday(d); }
     }
 
     async function load(y, m, opts) {

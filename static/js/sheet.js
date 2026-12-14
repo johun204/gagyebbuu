@@ -25,6 +25,8 @@
         $('txf-type').value = type;
         $('txf-type-expense').classList.toggle('active', type === '지출');
         $('txf-type-income').classList.toggle('active', type === '수입');
+        // 수입/지출이 바뀌면 추천도 다시 (수입은 추천하지 않는다)
+        if (window.txSheetSuggest) window.txSheetSuggest.refresh();
     };
     window.txSheetAddAmount = function(n) {
         const cur = parseInt(($('txf-amount').value || '0').replace(/[^0-9]/g, ''), 10) || 0;
@@ -62,9 +64,13 @@
         $('txf-exclude-budget').checked = !!(tx && tx.exclude_budget);
         $('txf-exclude-analysis').checked = !!(tx && tx.exclude_analysis);
         $('txf-more').open = !!(tx && (tx.memo || tx.exclude_budget || tx.exclude_analysis));
-        if (tx) window.txSheetSuggest.setCategoryId(tx.category_id, tx.category);
-        else window.txSheetSuggest.reset().then(() => {
+        if (tx) {
+            window.txSheetSuggest.userPicked = false;
+            window.txSheetSuggest.setCategoryId(tx.category_id, tx.category);
+            window.txSheetSuggest.hideHint();
+        } else window.txSheetSuggest.reset().then(() => {
             if (draft && draft.category_id) window.txSheetSuggest.setCategoryId(draft.category_id, draft.category);
+            window.txSheetSuggest.refresh();   // 미리 채운 사용처·금액·시각으로 추천 힌트
         });
 
         $('tx-sheet-overlay').classList.add('active');
@@ -91,6 +97,7 @@
         window.txSheetSuggest = window.initTxSuggest({
             amountInput: $('txf-amount'), titleInput: $('txf-title'), txTypeInput: $('txf-type'),
             catValueInput: $('txf-category'), catButton: $('txf-category-btn'),
+            dateInput: $('txf-date'), timeInput: $('txf-time'), hintEl: $('txf-suggest'),
         });
         bindFormSubmit(form);
     };

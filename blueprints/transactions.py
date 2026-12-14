@@ -9,38 +9,27 @@ from helpers import (spa_redirect, get_or_create_uncategorized, month_range, req
                      parse_amount, parse_int, parse_datetime, parse_year_month, clean_text, safe_next_url,
                      resolve_transactor, TransactorInfo, serialize_tx, norm_color, TX_TYPES, UNCATEGORIZED, MAX_TITLE_LEN, MAX_MEMO_LEN)
 from blueprints.push import notify_partner
+import suggest
 
 transactions_bp = Blueprint('transactions', __name__)
 
-# 자동 분류 추정에 사용하는 과거 조회 기간
+# 자동 분류 추정에 사용하는 과거 조회 기간 (제목 자동완성용)
 _SUGGEST_DAYS = 90
 # 목록 페이지 번호 상한. offset 이 너무 커지면 DB 가 느려지고, 파이썬 정수가 SQL 정수 범위를 넘으면 오류가 난다.
 MAX_PAGE = 1000
 
 
-def suggest_category_id(ledger_id, tx_type, title, amount, uncat_id, before_dt=None):
-    """최근 3개월 내역에서 분류를 추정한다.
-    1순위: 제목+금액이 모두 일치하는 가장 최근 내역
-    2순위: 제목만 일치하는 가장 최근 내역
-    추정 실패 시 None."""
+def suggest_category_id(ledger_id, tx_type, title, amount, uncat_id, before_dt=None, tx_time=None):
+    """최근 내역에서 분류를 추정한다 (suggest 엔진: 사용처명·금액·시간대 유사도 + 최근성·빈도).
+
+    before_dt: 이 시점 이후의 내역은 보지 않는다 (과거 날짜로 등록할 때 미래 내역을 참고하지 않게).
+    tx_time:   결제 시각 (없으면 before_dt 의 시각).  같은 가게라도 점심/심야를 구분하는 데 쓴다.
+    추정 실패 시 None.
+    """
     if not title:
         return None
-    before_dt = before_dt or clock.kst_now()
-    since = before_dt - timedelta(days=_SUGGEST_DAYS)
-    base = Transaction.query.filter(
-        Transaction.ledger_id == ledger_id,
-        Transaction.tx_type == tx_type,
-        Transaction.title == title,
-        Transaction.category_id != uncat_id,
-        Transaction.datetime_val >= since,
-        Transaction.datetime_val <= before_dt,
-    )
-    if amount is not None:
-        p1 = base.filter(Transaction.amount == amount).order_by(Transaction.datetime_val.desc()).first()
-        if p1:
-            return p1.category_id
-    p2 = base.order_by(Transaction.datetime_val.desc()).first()
-    return p2.category_id if p2 else None
+    when = tx_time or before_dt or clock.kst_now()
+    return suggest.suggest_category(ledger_id, tx_type, title, amount, uncat_id, when=when, now=before_dt)
 
 
 def _parse_date_arg(name):
@@ -221,8 +210,15 @@ def api_category_suggest():
 
     title = (request.args.get('title') or '').strip()
     tx_type = request.args.get('tx_type', '지출')
-    matched_id = suggest_category_id(user.ledger_id, tx_type, title,
-                                     parse_amount(request.args.get('amount')), uncat_id)
+    amount = parse_amount(request.args.get('amount'))
+    when = _suggest_when()
+
+    res = suggest.suggest_categories(user.ledger_id, [{
+        'key': 'x', 'tx_type': tx_type, 'title': title, 'amount': amount, 'when': when,
+    }], uncat_id)
+    hit = res['x']
+    matched_id = hit['category_id']
+    match = hit.get('match')
 
     ordered, added = [], set()
     if matched_id:
@@ -239,7 +235,28 @@ def api_category_suggest():
     return jsonify({
         'items': [{'id': c.id, 'name': c.name, 'color': norm_color(c.color)} for c in ordered],
         'matched_id': matched_id,
+        # 왜 이 분류를 골랐는지 화면에서 '지난번 ○○○(4,500원)'처럼 보여줄 수 있게 함께 넘긴다
+        'matched': match,
     })
+
+
+def _suggest_when():
+    """추천에 쓸 결제 예정 시각. date/time 또는 datetime 파라미터, 없으면 지금."""
+    now = clock.kst_now()
+    raw = (request.args.get('datetime') or '').strip()
+    if raw:
+        for fmt in ('%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M', '%Y-%m-%dT%H:%M:%S'):
+            try:
+                return datetime.strptime(raw, fmt)
+            except ValueError:
+                continue
+    date_str = (request.args.get('date') or '').strip()
+    time_str = (request.args.get('time') or '').strip()
+    if date_str:
+        dt = parse_datetime(date_str, time_str)
+        if dt:
+            return dt
+    return now
 
 
 @transactions_bp.route('/transaction', methods=['POST'])
@@ -258,7 +275,8 @@ def add_transaction():
     auto_assigned = False
     if data['tx_type'] == '지출' and cat_id == uncategorized_id:
         suggested = suggest_category_id(ledger.id, data['tx_type'], data['title'], data['amount'],
-                                        uncategorized_id, before_dt=data['datetime_val'])
+                                        uncategorized_id, before_dt=data['datetime_val'],
+                                        tx_time=data['datetime_val'])
         if suggested:
             cat_id, auto_assigned = suggested, True
 

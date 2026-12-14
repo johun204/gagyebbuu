@@ -102,3 +102,102 @@ def test_new_pages_and_apis(make_ledger, client_for):
     assert c.get('/api/analysis_data?year=2026&month=9').status_code == 200
     assert c.get('/api/analysis_data?year=2026&month=13').status_code == 400
     assert c.get('/transactions?category_id=999999&tx_type=지출').status_code == 200
+
+
+# ---------------------------------------------------------------- 소비 추적 고도화
+def _tx_at(ledger, user, cat, y, m, d, hh, mm, amount, title='t', tx_type='지출', **kw):
+    t = Transaction(ledger_id=ledger.id, user_id=user.id, tx_type=tx_type, transactor=user.nickname,
+                    transactor_user_id=user.id, title=title, amount=amount, category_id=cat.id,
+                    datetime_val=datetime(y, m, d, hh, mm), **kw)
+    db.session.add(t)
+    return t
+
+
+def test_spending_pace_current_past_and_future(make_ledger):
+    ledger, (a, _), cats = make_ledger()
+    ledger.monthly_budget = 300000
+    for d, amt in [(2, 50000), (5, 50000), (9, 50000)]:
+        _tx_at(ledger, a, cats['외식'], 2026, 9, d, 12, 0, amt)
+    _tx_at(ledger, a, cats['외식'], 2026, 8, 3, 12, 0, 60000)   # 지난달 같은 기간
+    _tx_at(ledger, a, cats['외식'], 2026, 8, 3, 12, 0, 60000)
+    db.session.commit()
+
+    d = analysis_data(ledger, 2026, 9, today=datetime(2026, 9, 10))
+    p = d['pace']
+    assert p['days_counted'] == 10 and p['daily_avg'] == 15000      # 150,000 / 10일
+    assert p['projected'] == 15000 * 30                              # 월말 예상
+    assert p['projected_budget_room'] == 300000 - 450000             # 예산 대비 초과 예상
+    assert p['prev_amount'] == 120000 and p['diff'] == 30000
+    assert p['diff_pct'] == 25
+    assert p['days_left'] == 21
+
+    # 지난 달: 한 달 전체 기준, 예상=실제
+    past = analysis_data(ledger, 2026, 8, today=datetime(2026, 9, 10))['pace']
+    assert past['days_counted'] == 31 and past['projected'] == past['spent'] and past['days_left'] is None
+    # 아직 오지 않은 달: 페이스 없음
+    future = analysis_data(ledger, 2026, 10, today=datetime(2026, 9, 10))['pace']
+    assert future['projected'] is None and future['daily_avg'] == 0 and future['has_data'] is False
+
+
+def test_weekday_weekend_and_time_of_day(make_ledger):
+    ledger, (a, _), cats = make_ledger()
+    # 2026-09-07(월) ~ 09-13(일). 평일 12:00 결제, 주말 19:00 결제
+    _tx_at(ledger, a, cats['외식'], 2026, 9, 7, 12, 0, 10000)
+    _tx_at(ledger, a, cats['카페'], 2026, 9, 8, 7, 30, 5000)
+    _tx_at(ledger, a, cats['외식'], 2026, 9, 12, 19, 0, 40000)   # 토
+    _tx_at(ledger, a, cats['외식'], 2026, 9, 13, 23, 30, 20000)  # 일 심야
+    db.session.commit()
+    d = analysis_data(ledger, 2026, 9, today=datetime(2026, 9, 13))
+
+    ww = d['weekday_weekend']
+    assert ww['weekday']['count'] == 2 and ww['weekday']['amount'] == 15000
+    assert ww['weekend']['count'] == 2 and ww['weekend']['amount'] == 60000
+    # 9/1~9/13 중 평일 9일(1~4, 7~11), 주말 4일(5,6,12,13)
+    assert ww['weekday']['days'] == 9 and ww['weekend']['days'] == 4
+    assert ww['weekday']['per_day'] == round(15000 / 9) and ww['weekend']['per_day'] == 15000
+    assert ww['busier'] == '주말' and ww['ratio'] == round(15000 / round(15000 / 9), 2)
+
+    tod = {r['key']: r for r in d['time_of_day']['rows']}
+    assert tod['morning']['amount'] == 5000 and tod['morning']['count'] == 1
+    assert tod['afternoon']['amount'] == 10000
+    assert tod['evening']['amount'] == 40000
+    assert tod['night']['amount'] == 20000          # 23:30 은 심야(22~05시)
+    assert d['time_of_day']['top'] == '저녁'
+    assert sum(r['share'] for r in d['time_of_day']['rows']) == 100.0
+
+
+def test_category_delta_and_movers(make_ledger):
+    ledger, (a, _), cats = make_ledger()
+    _tx_at(ledger, a, cats['외식'], 2026, 9, 2, 12, 0, 80000)
+    _tx_at(ledger, a, cats['카페'], 2026, 9, 3, 12, 0, 20000)
+    _tx_at(ledger, a, cats['외식'], 2026, 8, 2, 12, 0, 30000)
+    _tx_at(ledger, a, cats['카페'], 2026, 8, 3, 12, 0, 50000)
+    db.session.commit()
+    d = analysis_data(ledger, 2026, 9, today=datetime(2026, 9, 30))
+    rows = {c['name']: c for c in d['categories']}
+    assert rows['외식']['delta'] == 50000 and rows['외식']['delta_pct'] == round(50000 / 30000 * 100)
+    assert rows['카페']['delta'] == -30000 and rows['카페']['delta_pct'] == -60
+    assert d['movers']['up']['name'] == '외식' and d['movers']['up']['delta'] == 50000
+    assert d['movers']['down']['name'] == '카페' and d['movers']['down']['delta'] == -30000
+
+
+def test_recurring_places_finds_subscription_and_regular(make_ledger):
+    ledger, (a, _), cats = make_ledger()
+    # 매달 같은 금액·같은 날 → 정기(구독) 후보
+    for mth in (7, 8, 9):
+        _tx_at(ledger, a, cats['카페'], 2026, mth, 5, 9, 0, 9900, title='넷플릭스')
+    # 한 달에 세 번 → 단골 후보 (지점명이 달라도 같은 가게로 묶인다)
+    _tx_at(ledger, a, cats['외식'], 2026, 8, 3, 12, 0, 9000, title='김밥천국 강남점')
+    _tx_at(ledger, a, cats['외식'], 2026, 8, 12, 12, 0, 9500, title='김밥천국 역삼점')
+    _tx_at(ledger, a, cats['외식'], 2026, 8, 21, 12, 0, 8500, title='김밥천국')
+    # 한 번만 쓴 곳은 나오지 않는다
+    _tx_at(ledger, a, cats['카페'], 2026, 8, 20, 12, 0, 3000, title='한번만')
+    db.session.commit()
+
+    d = analysis_data(ledger, 2026, 9, today=datetime(2026, 9, 30))
+    rec = {r['title']: r for r in d['recurring']}
+    assert rec['넷플릭스']['kind'] == '정기' and rec['넷플릭스']['count'] == 3
+    assert rec['넷플릭스']['months'] == 3 and rec['넷플릭스']['interval_days'] == 31
+    regular = [r for r in d['recurring'] if r['kind'] == '단골']
+    assert regular and regular[0]['count'] == 3 and '김밥천국' in regular[0]['title']
+    assert '한번만' not in rec

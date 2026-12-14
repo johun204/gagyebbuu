@@ -11,7 +11,7 @@
     <meta property="og:url" content="{{ request.url }}">
 
     <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-    <meta name="theme-color" content="#F4F5F8">
+    <meta name="theme-color" content="#F6F7F9">
     <script>
         (function() { try { var t = localStorage.getItem('gb_theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();
         // 모바일 확대/당겨서 새로고침 방지
@@ -28,10 +28,10 @@
         })();
     </script>
     <style>
-        :root { --bg: #F4F5F8; --surface: #FFFFFF; --text: #16181D; --text-2: #4B5160; --line: #E6E8EE; --brand: #4F5BD5; --on-brand: #fff;
+        :root { --bg: #F6F7F9; --surface: #FFFFFF; --text: #111317; --text-2: #4A5160; --line: #E7E9ED; --brand: #2563EB; --on-brand: #fff;
                 --font-sans: Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif; }
-        @media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) { --bg: #0F1115; --surface: #1A1D23; --text: #F2F3F5; --text-2: #B6BBC6; --line: #2C303A; --brand: #8F98FF; --on-brand: #0F1115; } }
-        :root[data-theme="dark"] { --bg: #0F1115; --surface: #1A1D23; --text: #F2F3F5; --text-2: #B6BBC6; --line: #2C303A; --brand: #8F98FF; --on-brand: #0F1115; }
+        @media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) { --bg: #111315; --surface: #17191C; --text: #F1F3F5; --text-2: #B4BAC4; --line: #2A2E34; --brand: #4F8DF7; --on-brand: #0B0D10; } }
+        :root[data-theme="dark"] { --bg: #111315; --surface: #17191C; --text: #F1F3F5; --text-2: #B4BAC4; --line: #2A2E34; --brand: #4F8DF7; --on-brand: #0B0D10; }
         html { background: var(--bg); }
         /* 당겨서 새로고침·화면 끝 바운스 방지, 두 손가락 확대·더블탭 확대 방지 */
         html, body { overscroll-behavior: none; }
@@ -40,7 +40,7 @@
         body { font-family: var(--font-sans); background-color: var(--bg); color: var(--text); margin:0; display:flex; flex-direction: column; justify-content:center; align-items:center; gap: 16px; height:100vh; }
         .splash-logo { width: 64px; height: 64px; border-radius: 18px; }
         .splash-wordmark-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-        .splash-wordmark { color: var(--text); font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+        .splash-wordmark { color: var(--text); font-size: 16px; font-weight: 700; letter-spacing: -0.03em; }
         .splash-ledger-name { color: var(--text-2); font-size: 13px; }
         .splash-progress-track { width: 140px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: 4px; }
         .splash-progress-fill { width: 0%; height: 100%; background: var(--brand); border-radius: 2px; transition: width 0.25s ease; }

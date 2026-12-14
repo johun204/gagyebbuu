@@ -199,19 +199,30 @@
         // 차트 공통 스타일 (현재 테마의 색 토큰을 읽어 매번 적용)
         window.applyChartTheme = function() {
             if (!window.Chart) return;
+            // 차트도 화면과 같은 결: 얇은 그리드, 작은 글씨, 담백한 툴팁
             Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
-            Chart.defaults.font.size = 12;
+            Chart.defaults.font.size = 11.5;
             Chart.defaults.color = window.cssVar('--text-3');
             Chart.defaults.borderColor = window.cssVar('--line');
             Chart.defaults.plugins.legend.display = false;
             Chart.defaults.plugins.tooltip.backgroundColor = window.cssVar('--text');
             Chart.defaults.plugins.tooltip.titleColor = window.cssVar('--bg');
             Chart.defaults.plugins.tooltip.bodyColor = window.cssVar('--bg');
-            Chart.defaults.plugins.tooltip.padding = 10;
-            Chart.defaults.plugins.tooltip.cornerRadius = 10;
+            Chart.defaults.plugins.tooltip.titleFont = {size: 11.5, weight: '600'};
+            Chart.defaults.plugins.tooltip.bodyFont = {size: 12, weight: '600'};
+            Chart.defaults.plugins.tooltip.padding = 9;
+            Chart.defaults.plugins.tooltip.cornerRadius = 8;
+            Chart.defaults.plugins.tooltip.caretSize = 4;
             Chart.defaults.plugins.tooltip.displayColors = true;
-            Chart.defaults.plugins.tooltip.boxPadding = 4;
-            Chart.defaults.animation.duration = 350;
+            Chart.defaults.plugins.tooltip.boxPadding = 3;
+            Chart.defaults.plugins.tooltip.boxWidth = 6;
+            Chart.defaults.plugins.tooltip.boxHeight = 6;
+            Chart.defaults.elements.line.borderWidth = 2;
+            Chart.defaults.elements.line.tension = 0;
+            Chart.defaults.elements.point.radius = 0;
+            Chart.defaults.elements.point.hoverRadius = 4;
+            Chart.defaults.elements.bar.borderRadius = 4;
+            Chart.defaults.animation.duration = 300;
         };
         window.applyChartTheme();
 

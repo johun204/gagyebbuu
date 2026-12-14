@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>{{ og_title|default('가계쀼 - 함께 쓰는 가계부') }}</title>
-    <meta name="theme-color" content="#F4F5F8" id="meta-theme-color">
+    <meta name="theme-color" content="#F6F7F9" id="meta-theme-color">
     <meta name="color-scheme" content="light dark">
 
     <meta property="og:title" content="{{ og_title|default('가계쀼 - 함께 쓰는 가계부') }}">
@@ -81,11 +81,11 @@
         {% if current_user_id and has_ledger %}
         <nav class="bottom-nav" aria-label="주 메뉴">
             <div class="inner">
-                <a href="/home" onclick="event.preventDefault(); window.navigateTab('/home');" class="nav-link {% if current_tab == 'home' %}active{% endif %}">{{ icon('home', 24) }}홈</a>
-                <a href="/calendar" onclick="event.preventDefault(); window.navigateTab('/calendar');" class="nav-link {% if current_tab == 'calendar' %}active{% endif %}">{{ icon('calendar', 24) }}달력</a>
-                <div class="add-btn"><button type="button" aria-label="내역 추가" onclick="window.openTxSheet && window.openTxSheet()">{{ icon('plus', 26) }}</button></div>
-                <a href="/transactions" onclick="event.preventDefault(); window.navigateTab('/transactions');" class="nav-link {% if current_tab == 'transactions' %}active{% endif %}">{{ icon('receipt', 24) }}내역</a>
-                <a href="/analysis" onclick="event.preventDefault(); window.navigateTab('/analysis');" class="nav-link {% if current_tab == 'analysis' %}active{% endif %}">{{ icon('chart', 24) }}분석</a>
+                <a href="/home" onclick="event.preventDefault(); window.navigateTab('/home');" class="nav-link {% if current_tab == 'home' %}active{% endif %}">{{ icon('home', 22) }}홈</a>
+                <a href="/calendar" onclick="event.preventDefault(); window.navigateTab('/calendar');" class="nav-link {% if current_tab == 'calendar' %}active{% endif %}">{{ icon('calendar', 22) }}달력</a>
+                <div class="add-btn"><button type="button" aria-label="내역 추가" onclick="window.openTxSheet && window.openTxSheet()">{{ icon('plus', 24) }}</button></div>
+                <a href="/transactions" onclick="event.preventDefault(); window.navigateTab('/transactions');" class="nav-link {% if current_tab == 'transactions' %}active{% endif %}">{{ icon('receipt', 22) }}내역</a>
+                <a href="/analysis" onclick="event.preventDefault(); window.navigateTab('/analysis');" class="nav-link {% if current_tab == 'analysis' %}active{% endif %}">{{ icon('chart', 22) }}분석</a>
             </div>
         </nav>
         {% endif %}

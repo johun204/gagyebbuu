@@ -8,6 +8,7 @@ from helpers import (require_ledger, json_error, clean_text, get_or_create_uncat
                      TX_TYPES, MAX_TITLE_LEN, MAX_AMOUNT)
 from txparse import parse_notification, MAX_RAW_LEN
 from blueprints.push import notify_partner
+import suggest
 
 notifications_bp = Blueprint('notifications', __name__)
 log = logging.getLogger(__name__)
@@ -16,7 +17,7 @@ LOG_KEEP_DAYS = 30        # 알림 목록 보관 기간
 DETECTED_KEEP_DAYS = 7    # 감지 내역 유효 기간
 _DUP_WINDOW = timedelta(minutes=3)  # 문자와 카드앱이 같은 결제를 각각 알리는 경우를 하나로 본다
 _MAX_BULK = 100
-_SUGGEST_DAYS = 90        # 자동 분류 추정에 보는 과거 기간 (transactions._SUGGEST_DAYS 와 같게)
+_SUGGEST_DAYS = 90        # 제목 자동완성에 보는 과거 기간 (transactions._SUGGEST_DAYS 와 같게)
 
 
 def purge_old(user_id):
@@ -58,26 +59,15 @@ def suggested_category_ids(ledger_id, items, uncat_id):
     """감지 내역 여러 건의 자동 분류를 **한 번의 조회**로 추정한다 (id -> category_id).
 
     예전에는 건마다 suggest_category_id() 를 불러 2~3쿼리씩 더 나갔다(감지 30건이면 +60쿼리).
-    제목이 같은 후보를 한 번에 읽어 메모리에서 '제목+금액 일치 → 제목 일치' 순으로 고른다.
+    이제는 거래 내역 화면과 같은 추천 엔진(suggest)이 최근 180일 내역을 한 번에 읽고,
+    사용처명·금액·결제 시간대 유사도로 건별 점수를 메모리에서 계산한다.
     """
-    titles = {d.title for d in items if d.tx_type == '지출' and d.title}
-    if not titles:
+    if not items:
         return {}
-    now = clock.kst_now()
-    rows = db.session.query(Transaction.title, Transaction.amount, Transaction.category_id) \
-        .filter(Transaction.ledger_id == ledger_id,
-                Transaction.tx_type == '지출',
-                Transaction.title.in_(titles),
-                Transaction.category_id != uncat_id,
-                Transaction.datetime_val >= now - timedelta(days=_SUGGEST_DAYS),
-                Transaction.datetime_val <= now) \
-        .order_by(Transaction.datetime_val.desc(), Transaction.id.desc()).all()
-    by_title, by_title_amount = {}, {}
-    for title, amount, cat_id in rows:  # 최근 순이므로 먼저 만난 값이 그 제목의 최신 내역
-        by_title.setdefault(title, cat_id)
-        by_title_amount.setdefault((title, amount), cat_id)
-    return {d.id: by_title_amount.get((d.title, d.amount)) or by_title.get(d.title)
-            for d in items if d.tx_type == '지출' and d.title}
+    queries = [{'key': d.id, 'tx_type': d.tx_type, 'title': d.title, 'amount': d.amount,
+                'when': d.datetime_val} for d in items]
+    res = suggest.suggest_categories(ledger_id, queries, uncat_id)
+    return {d.id: res[d.id]['category_id'] for d in items if res.get(d.id, {}).get('category_id')}
 
 
 def _categories_by_id(cat_ids):
