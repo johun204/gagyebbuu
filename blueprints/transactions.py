@@ -1,13 +1,15 @@
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 from flask import Blueprint, render_template, request, jsonify, redirect, url_for, g
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import joinedload
 
 import clock
 from models import db, User, Category, Transaction, DetectedTx
 from helpers import (spa_redirect, get_or_create_uncategorized, month_range, require_ledger, json_error,
                      parse_amount, parse_int, parse_datetime, parse_year_month, clean_text, safe_next_url,
-                     resolve_transactor, TransactorInfo, serialize_tx, norm_color, TX_TYPES, UNCATEGORIZED, MAX_TITLE_LEN, MAX_MEMO_LEN)
+                     resolve_transactor, TransactorInfo, serialize_tx, norm_color, TX_TYPES, UNCATEGORIZED,
+                     TOGETHER, MAX_TITLE_LEN, MAX_MEMO_LEN, MAX_NICKNAME_LEN)
 from blueprints.push import notify_partner
 import suggest
 
@@ -30,6 +32,34 @@ def suggest_category_id(ledger_id, tx_type, title, amount, uncat_id, before_dt=N
         return None
     when = tx_time or before_dt or clock.kst_now()
     return suggest.suggest_category(ledger_id, tx_type, title, amount, uncat_id, when=when, now=before_dt)
+
+
+def ledger_people(ledger):
+    """사람 필터에 보여줄 목록: 참여자(가입 순) → '함께'. 화면 색은 각자 고른 색."""
+    people = [{'name': u.nickname, 'color': norm_color(u.color)}
+              for u in sorted(ledger.users, key=lambda u: u.id)]
+    people.append({'name': TOGETHER, 'color': norm_color(ledger.together_color)})
+    return people
+
+
+def transactor_filter(ledger, raw):
+    """사람 필터 값(닉네임 또는 '함께')을 SQL 조건으로 바꾼다. 빈 값이면 None(필터 없음).
+
+    화면의 사람별 집계(TransactorInfo.key)와 같은 기준으로 묶는다.
+      - '함께'  : transactor 가 '함께'
+      - 참여자  : transactor_user_id 가 그 사람이거나, 예전 데이터라 id 없이 이름만 같은 내역
+      - 그 외   : 지금 참여자가 아닌 이름(나간 사람 등)은 이름 그대로
+    """
+    value = clean_text(raw, MAX_NICKNAME_LEN)
+    if not value:
+        return None
+    if value == TOGETHER:
+        return Transaction.transactor == TOGETHER
+    member = next((u for u in ledger.users if u.nickname == value), None)
+    if member:
+        return or_(Transaction.transactor_user_id == member.id,
+                   and_(Transaction.transactor_user_id.is_(None), Transaction.transactor == value))
+    return and_(Transaction.transactor == value, Transaction.transactor_user_id.is_(None))
 
 
 def _parse_date_arg(name):
@@ -88,17 +118,37 @@ def transactions():
     default_start = start.strftime('%Y-%m-%d')
     default_end = (end - timedelta(days=1)).strftime('%Y-%m-%d')
 
+    # 월 이동 헤더(_month_nav.html)가 쓰는 이전/다음 달
+    prev_y, prev_m = (target_year - 1, 12) if target_month == 1 else (target_year, target_month - 1)
+    next_y, next_m = (target_year + 1, 1) if target_month == 12 else (target_year, target_month + 1)
+
     # 홈/분석 화면에서 분류나 구분을 눌러 들어온 경우 그 조건으로 바로 검색해 보여준다.
     init_category_id = parse_int(request.args.get('category_id'))
     if init_category_id not in {c.id for c in categories}:
         init_category_id = None
     init_tx_type = request.args.get('tx_type') if request.args.get('tx_type') in TX_TYPES else ''
 
+    # 홈/분석 화면에서 사람을 눌러 들어온 경우 그 사람의 내역만 보여준다.
+    people = ledger_people(ledger)
+    init_transactor = clean_text(request.args.get('transactor'), MAX_NICKNAME_LEN)
+    if init_transactor not in {p['name'] for p in people}:
+        init_transactor = ''
+
+    # 화면 맨 위 '조회 기간' 문구 (12.01 ~ 12.31 / 다른 해면 2025.12.01 ~ 2025.12.31)
+    if target_year == now.year:
+        period_text = f"{default_start[5:].replace('-', '.')} ~ {default_end[5:].replace('-', '.')}"
+    else:
+        period_text = f"{default_start.replace('-', '.')} ~ {default_end.replace('-', '.')}"
+
     return render_template('transactions.html', ledger=ledger, current_user=user,
-                           categories=categories, now=now,
+                           categories=categories, now=now, people=people,
                            init_category_id=init_category_id, init_tx_type=init_tx_type,
+                           init_transactor=init_transactor, period_text=period_text,
                            init_keyword=clean_text(request.args.get('keyword'), MAX_TITLE_LEN),
-                           default_start=default_start, default_end=default_end, current_tab='transactions')
+                           default_start=default_start, default_end=default_end,
+                           t_year=target_year, t_month=target_month,
+                           p_y=prev_y, p_m=prev_m, n_y=next_y, n_m=next_m,
+                           current_tab='transactions')
 
 
 @transactions_bp.route('/api/transactions')
@@ -132,6 +182,10 @@ def api_transactions():
         if cat_id is None:
             return json_error('분류가 올바르지 않습니다.')
         query = query.filter(Transaction.category_id == cat_id)
+
+    person_filter = transactor_filter(ledger, request.args.get('transactor'))
+    if person_filter is not None:
+        query = query.filter(person_filter)
 
     keyword = (request.args.get('keyword') or '').strip()
     if keyword:

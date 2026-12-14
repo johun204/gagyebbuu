@@ -90,14 +90,19 @@ window.GB.registerPage('home', function (cfg) {
     function peopleCard(d) {
         if (!d.people.length) return '';
         const total = d.people.reduce((s, p) => s + p.amount, 0);
+        // 사람을 누르면 그 사람의 이번 달 내역으로 바로 이동한다 (분류 행 → 내역 이동과 같은 결)
+        const personHref = p => `/transactions?year=${d.year}&month=${d.month}&tx_type=지출&transactor=${encodeURIComponent(p.name)}`;
         return `<div class="card">
-            <div class="section-head"><h2>누가 얼마나 썼을까</h2><span class="caption">예산 기준</span></div>
+            <div class="section-head"><h2>누가 얼마나 썼을까</h2>
+                <a class="more" href="/transactions?year=${d.year}&month=${d.month}&tx_type=지출">내역 전체 ${window.ICONS['chevron-right']}</a></div>
+            <p class="caption" style="margin:-6px 0 8px;">예산 기준 · 사람을 누르면 그 사람 내역으로 이동해요</p>
             <div class="stack" role="img" aria-label="${d.people.map(p => `${esc(p.name)} ${p.share}%`).join(', ')}">
                 ${d.people.map(p => `<span style="width:${total ? p.amount / total * 100 : 0}%;background:${window.safeColor(p.color)}"></span>`).join('')}</div>
             <div style="margin-top: 8px;">${d.people.map(p => `
-                <div class="person-row"><span class="dot" style="background:${window.safeColor(p.color)}"></span>
+                <a class="person-row" href="${personHref(p)}" aria-label="${esc(p.name)} 내역 보기"><span class="dot" style="background:${window.safeColor(p.color)}"></span>
                     <span class="name">${esc(p.name)}</span><span class="muted num" style="font-size:12.5px">${p.share}%</span>
-                    <b class="num" style="min-width:96px;text-align:right;font-size:14px">${won(p.amount)}</b></div>`).join('')}</div>
+                    <b class="num" style="min-width:96px;text-align:right;font-size:14px">${won(p.amount)}</b>
+                    ${window.ICONS['chevron-right']}</a>`).join('')}</div>
         </div>`;
     }
 
@@ -226,7 +231,8 @@ window.GB.registerPage('home', function (cfg) {
         localStorage.setItem('gb_last_page', `/home?year=${y}&month=${m}`);
         const body = document.getElementById('home-body');
         if (!opts.fresh && cache[key(y, m)]) { render(cache[key(y, m)]); return; }
-        window.markRefreshing(body, true);
+        // 달을 옮길 때: 흐린 옛 화면 + '불러오는 중' 대신 화면 모양의 스켈레톤
+        body.innerHTML = window.pageSkeleton ? window.pageSkeleton('home') : '';
         try {
             const res = await fetch(`/api/home_data?year=${y}&month=${m}`);
             if (!res.ok) throw new Error();
@@ -235,29 +241,35 @@ window.GB.registerPage('home', function (cfg) {
             if (window.homeY === y && window.homeM === m) render(d);
         } catch (e) {
             window.showToast('데이터를 불러오지 못했어요.', 'error');
-        } finally { window.markRefreshing(body, false); }
+            body.innerHTML = `<div class="card"><div class="empty">${m}월 내역을 불러오지 못했어요.<br>
+                <button type="button" class="btn small" style="margin-top:10px;" onclick="window.homeShift(0)">다시 시도</button></div></div>`;
+        }
+    }
+
+    // 좌우 이동·월 선택: 방향감 있는 전환과 함께 새 달을 불러온다 (스와이프는 router 가 넘겨준다)
+    function shiftTo(y, m, dir) {
+        const run = () => {
+            window.homeY = y; window.homeM = m;
+            const label = document.getElementById('home-month-label');
+            if (label) label.textContent = `${y}년 ${m}월`;
+            document.getElementById('home-body').innerHTML = window.pageSkeleton ? window.pageSkeleton('home') : '';
+            load(y, m);
+        };
+        if (dir) window.slidePageShift(dir, run); else run();
     }
 
     window.homeShift = function(dir) {
+        if (!dir) { load(window.homeY, window.homeM, {fresh: true}); return; }
         const t = dir > 0 ? window.getNextMonth(window.homeY, window.homeM) : window.getPrevMonth(window.homeY, window.homeM);
-        load(t.y, t.m);
+        shiftTo(t.y, t.m, dir);
     };
-    window.onMonthJump = (y, m) => load(y, m);
+    window.swipeMonth = (dir) => window.homeShift(dir);
+    window.onMonthJump = (y, m) => shiftTo(y, m, 0);
     window.onTxChanged = () => { Object.keys(cache).forEach(k => delete cache[k]); load(window.homeY, window.homeM, {fresh: true}); };
     window.homeEdit = function(id) {
         const t = (window.homeData.recent || []).find(x => x.id === id);
         if (t) window.openTxSheet({tx: t});
     };
-
-    // 좌우로 밀어서 달 이동
-    const area = document.getElementById('home-body');
-    let sx = 0, sy = 0, tracking = false;
-    area.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; tracking = true; }, {passive: true});
-    area.addEventListener('touchend', e => {
-        if (!tracking) return; tracking = false;
-        const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-        if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5 && !e.target.closest('canvas')) window.homeShift(dx < 0 ? 1 : -1);
-    }, {passive: true});
 
     render(initial);
 });

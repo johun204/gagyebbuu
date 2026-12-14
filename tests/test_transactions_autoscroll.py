@@ -79,14 +79,17 @@ def test_autoscroll_loads_more_pages_but_is_capped():
 
 
 def test_autoscroll_runs_once_per_entry():
-    """진입 후 첫 조회 때 한 번만. 필터·더보기·수정(loadMoreResults)으로는 다시 튀지 않는다."""
+    """진입 후 첫 조회 때 한 번만. 필터·더보기·수정(loadMoreResults)으로는 다시 튀지 않는다.
+    (월을 옮기면 그 달 기준으로 다시 판단하므로 월 이동 경로에서도 한 번 부른다)"""
     js = read(JS_PATH)
-    assert js.count('autoScrollToToday') == 2          # 정의 + 진입 시 호출 한 번뿐
-    assert 'window.loadMoreResults(true).then(autoScrollToToday);' in js
-    # 중복 실행 방지 플래그가 스크롤보다 먼저 잠긴다 (페이지를 더 받는 동안 재진입 방지)
+    assert js.count('autoScrollToToday') == 3          # 정의 + 진입 시 호출 + 월 이동 시 호출
     fn = js[js.index('async function autoScrollToToday()'):]
     assert fn.index('autoScrollDone = true;') < fn.index('window.scrollTo(')
     assert 'if (autoScrollDone) return;' in fn
+    # 월 이동에서는 플래그를 풀고 새 달을 불러온 뒤 한 번 부른다
+    month = js[js.index('function showMonth(y, m, dir)'):js.index('window.txShift = function (dir)')]
+    assert 'autoScrollDone = false;' in month
+    assert 'window.loadMoreResults(true).then(autoScrollToToday);' in month
     # 필터 변경·수정·더보기 쪽 호출에는 자동 스크롤이 붙어 있지 않다
     for call in ("window.setSearchTxType = function(type) {", "window.resetSearch = function() {",
                  "window.onTxChanged = () => window.loadMoreResults(true);"):

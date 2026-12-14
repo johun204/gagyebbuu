@@ -91,8 +91,15 @@
             if (arrow) arrow.classList.toggle('open');
         };
 
-        // 화면 전환 중 보여줄 뼈대 (실제 레이아웃과 비슷한 모양)
+        // 화면 전환 중 보여줄 뼈대 (실제 레이아웃과 비슷한 모양). 화면별 뼈대는 core.js 의 pageSkeleton 이 만든다.
+        function pageOf(urlStr) {
+            try {
+                const path = new URL(urlStr, window.location.origin).pathname;
+                return { '/home': 'home', '/': 'home', '/calendar': 'calendar', '/transactions': 'transactions', '/analysis': 'analysis' }[path] || '';
+            } catch (e) { return ''; }
+        }
         function getSkeletonHtml(urlStr) {
+            if (window.pageSkeleton) return window.pageSkeleton(pageOf(urlStr));
             const bar = (h, w = '100%', mb = 12, r = 8) => `<div class="skeleton" style="height:${h}px;width:${w};margin-bottom:${mb}px;border-radius:${r}px"></div>`;
             const card = inner => `<div class="card">${inner}</div>`;
             return `<div class="appbar">${bar(28, '40%', 0)}</div>` +
@@ -112,10 +119,20 @@
             if (window.txObserver) window.txObserver.disconnect();
             window.onTxChanged = null;
             window.onMonthJump = null;
+            window.swipeMonth = null;
             window.txSheetDefaultDate = null;
             window.GB_CFG = null;  // 새 화면이 자기 설정을 다시 넣는다 (예전 값이 남아 있으면 안 된다)
 
             document.getElementById('app-content').innerHTML = doc.getElementById('app-content').innerHTML;
+
+            // 새 화면이 위에서 살짝 떠오르며 자리 잡게 (덜컥 바뀌는 느낌 제거)
+            const content = document.getElementById('app-content');
+            content.style.transition = '';
+            content.style.transform = '';
+            content.style.opacity = '';
+            content.classList.remove('page-enter');
+            void content.offsetWidth;
+            content.classList.add('page-enter');
 
             const docNav = doc.getElementById('nav-container');
             if (docNav) document.getElementById('nav-container').innerHTML = docNav.innerHTML;
@@ -176,6 +193,42 @@
         window.mountBell();
 
         window.addEventListener('popstate', (e) => { if (e.state) navigate(window.location.pathname + window.location.search, false); });
+
+        /* ===== 좌우 스와이프로 달 이동 (홈·달력·내역·분석) =====
+           오른쪽→왼쪽: 다음 달, 왼쪽→오른쪽: 이전 달.
+           시트·모달, 가로 스크롤 영역(칩·차트), 입력칸, 달력 그리드(자체 스와이프) 위에서는 달을 넘기지 않는다. */
+        const SWIPE_BLOCKED = '.sheet, .sheet-overlay, dialog, input, textarea, select, .chips, .type-chips, .search-box, #filter-panel, canvas, .chart-box, table, #calendar-slider-wrapper, [data-no-swipe]';
+        const SWIPE_MIN_X = 64;      // 이만큼 옆으로 밀어야 달이 넘어간다 (px)
+        const SWIPE_SLOPE = 1.6;     // 세로 스크롤과 헷갈리지 않게: 가로 이동이 세로의 1.6배 이상일 때만
+        let swipeStart = null;
+
+        function swipePageActive() {
+            const path = window.location.pathname === '/' ? '/home' : window.location.pathname;
+            return window.MONTH_TABS.includes(path) && typeof window.swipeMonth === 'function';
+        }
+
+        document.addEventListener('touchstart', e => {
+            swipeStart = null;
+            if (e.touches.length !== 1) return;
+            if (!swipePageActive()) return;
+            if (document.querySelector('.sheet.active, .sheet.open, dialog[open]')) return;
+            const target = e.target;
+            if (target.closest && target.closest(SWIPE_BLOCKED)) return;
+            swipeStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }, { passive: true });
+
+        document.addEventListener('touchcancel', () => { swipeStart = null; }, { passive: true });
+
+        document.addEventListener('touchend', e => {
+            const start = swipeStart;
+            swipeStart = null;
+            if (!start || !e.changedTouches || !e.changedTouches.length) return;
+            if (!swipePageActive()) return;
+            const t = e.changedTouches[0];
+            const dx = t.clientX - start.x, dy = t.clientY - start.y;
+            if (Math.abs(dx) < SWIPE_MIN_X || Math.abs(dx) < Math.abs(dy) * SWIPE_SLOPE) return;
+            window.swipeMonth(dx < 0 ? 1 : -1);   // 왼쪽으로 밀면 다음 달
+        }, { passive: true });
 
         document.addEventListener('click', e => {
             if (e.defaultPrevented) return;

@@ -159,12 +159,76 @@
         };
 
         // 이전 데이터를 보여준 채 최신 데이터를 불러오는 동안: 해당 영역을 흐리게 + 상단에 '불러오는 중' 표시
+        //  quiet: 화면 안에 스켈레톤을 따로 보여 주는 경우(월 이동 등)에는 위쪽 알약을 띄우지 않는다.
         window.refreshingCount = 0;
-        window.markRefreshing = function(el, on) {
+        window.markRefreshing = function(el, on, quiet) {
             if (el) el.classList.toggle('is-refreshing', on);
+            if (quiet) return;
             window.refreshingCount = Math.max(0, window.refreshingCount + (on ? 1 : -1));
             const pill = document.getElementById('refresh-pill');
             if (pill) pill.classList.toggle('show', window.refreshingCount > 0);
+        };
+
+        // 달 이동처럼 같은 탭 안에서 내용이 바뀔 때: 지금 화면을 밀어 낸 뒤 반대쪽에서 새 화면이 들어온다.
+        // run() 은 스켈레톤을 먼저 그려 두고 데이터를 불러오기 시작하면 된다.
+        window.slidePageShift = function(dir, run) {
+            const el = document.getElementById('app-content');
+            const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (!el || reduce) { run(); return; }
+            const out = dir > 0 ? -26 : 26;   // 다음 달: 왼쪽으로 밀림
+            el.style.transition = 'transform .16s ease, opacity .16s ease';
+            el.style.transform = `translateX(${out}px)`;
+            el.style.opacity = '.25';
+            clearTimeout(el.__shiftTimer);
+            el.__shiftTimer = setTimeout(function() {
+                el.style.transition = 'none';
+                el.style.transform = `translateX(${-out}px)`;
+                try { run(); } catch (e) { console.error('월 이동에 실패했습니다', e); }
+                requestAnimationFrame(function() {
+                    el.style.transition = 'transform .22s cubic-bezier(.22,.61,.36,1), opacity .22s ease';
+                    el.style.transform = 'translateX(0)';
+                    el.style.opacity = '1';
+                    el.__shiftTimer = setTimeout(function() { el.style.transition = ''; }, 260);
+                });
+            }, 160);
+        };
+
+        // 스켈레톤 조각: 탭 이동(router)과 월 이동(각 화면)이 같은 모양을 쓴다.
+        window.sk = {
+            line: function(h, w, mb, r) {
+                return `<div class="skeleton" style="height:${h}px;width:${w || '100%'};margin-bottom:${mb === undefined ? 12 : mb}px;border-radius:${r === undefined ? 8 : r}px"></div>`;
+            },
+            row: function() {
+                return '<div class="sk-row"><div class="skeleton sk-avatar"></div><div class="grow">' +
+                    '<div class="skeleton" style="height:12px;width:58%;margin-bottom:6px"></div>' +
+                    '<div class="skeleton" style="height:10px;width:38%"></div></div>' +
+                    '<div class="skeleton" style="height:12px;width:56px"></div></div>';
+            },
+            rows: function(n) { return window.sk.row().repeat(n || 5); },
+        };
+        // 화면 종류별 뼈대 (탭을 바꾸거나 달을 바꿀 때 실제 레이아웃과 비슷하게)
+        window.pageSkeleton = function(page) {
+            const sk = window.sk, card = inner => `<div class="card">${inner}</div>`;
+            const appbar = `<div class="appbar">${sk.line(28, '40%', 0)}</div>`;
+            if (page === 'home') {
+                return appbar + card(sk.line(14, '34%', 8) + sk.line(34, '62%', 16) + sk.line(10, '46%', 0, 999)) +
+                    card(sk.line(10, '100%', 0, 999)) + card(sk.line(14, '30%') + sk.line(40, '100%', 8) + sk.line(40, '100%', 0));
+            }
+            if (page === 'analysis') {
+                return appbar + `<div class="tiles">${'<div class="tile skeleton" style="height:78px;border:none"></div>'.repeat(3)}</div>` +
+                    card(sk.line(14, '28%') + sk.line(26, '48%', 10) + sk.line(58, '100%', 0, 10)) +
+                    card(sk.line(14, '30%') + sk.line(150, '100%', 0, 12));
+            }
+            if (page === 'calendar') {
+                return appbar + `<div class="sk-cal">${'<div class="skeleton" style="height:58px"></div>'.repeat(35)}</div>` +
+                    card(sk.line(14, '34%') + sk.rows(2));
+            }
+            if (page === 'transactions') {
+                return appbar + `<div class="skeleton" style="height:44px;border-radius:12px;margin-bottom:12px"></div>` +
+                    `<div class="sk-head">${sk.line(10, '96px', 0)}</div><div class="day-group list">${sk.rows(6)}</div>`;
+            }
+            return appbar + card(sk.line(14, '30%') + sk.line(40, '60%') + sk.line(10, '100%', 0, 999)) +
+                card(sk.line(16, '35%') + sk.line(160, '100%', 0, 12));
         };
 
         // 오프라인 표시 (브라우저 online/offline 이벤트 + 실제 요청 실패로 판단)

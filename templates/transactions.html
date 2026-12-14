@@ -4,7 +4,16 @@
 
 <div class="appbar">
     <h1>내역</h1>
+    {% set nav_label_id = 'tx-month-label' %}{% set nav_prev = 'window.txShift(-1)' %}{% set nav_next = 'window.txShift(1)' %}
+    {% set nav_y = 'window.txYear' %}{% set nav_m = 'window.txMonth' %}{% set nav_compact = true %}
+    {% include '_month_nav.html' %}
     <a href="/settings" class="icon-btn" aria-label="설정">{{ icon('settings', 24) }}</a>
+</div>
+
+{# 지금 어떤 기간을 조회하고 있는지 (월 이동·기간 필터에 따라 JS 가 문구를 맞춘다) #}
+<div class="tx-period">
+    <span class="period-text" id="tx-period-text">{{ period_text }}</span>
+    <button type="button" class="chip person-chip" id="tx-person-chip" hidden onclick="window.clearPersonFilter()"></button>
 </div>
 
 <form id="search-form" class="no-spa" role="search">
@@ -22,6 +31,18 @@
     </div>
 
     <div class="card" id="filter-panel">
+        <div class="field">
+            <span class="field-label">누가</span>
+            <div class="chips person-chips" role="group" aria-label="사람">
+                <button type="button" class="chip" data-person="" onclick="window.setPersonFilter('')">전체</button>
+                {% for p in people %}
+                <button type="button" class="chip" data-person="{{ p.name }}" data-color="{{ p.color }}" onclick="window.setPersonFilter({{ p.name | tojson }})">
+                    <span class="dot" style="background:{{ p.color }}"></span>{{ p.name }}
+                </button>
+                {% endfor %}
+                <input type="hidden" name="transactor" id="search_transactor" value="{{ init_transactor }}">
+            </div>
+        </div>
         <div class="field">
             <span class="field-label">기간</span>
             <div class="chips" style="margin-bottom: 8px;">
@@ -69,5 +90,6 @@
     <div id="loading-text" class="caption" style="display: none;">모든 내역을 불러왔어요</div>
 </div>
 
-<script>window.GB_CFG = {page: 'transactions', defaultStart: {{ default_start | tojson }}, defaultEnd: {{ default_end | tojson }}};</script>
+<script>window.GB_CFG = {page: 'transactions', defaultStart: {{ default_start | tojson }}, defaultEnd: {{ default_end | tojson }},
+    y: {{ t_year }}, m: {{ t_month }}, person: {{ init_transactor | tojson }}};</script>
 {% endblock %}

@@ -178,16 +178,20 @@ window.GB.registerPage('analysis', function (cfg) {
 
     function peopleCard(d) {
         if (!d.people.length) return '';
+        // 사람 행을 누르면 그 사람의 이번 달 내역으로 이동 (분류 행 → 내역 이동과 같은 결)
+        const href = p => `/transactions?year=${d.year}&month=${d.month}&tx_type=지출&transactor=${encodeURIComponent(p.name)}`;
         return `<div class="card">
-            <div class="section-head"><h2>사람별 지출</h2></div>
+            <div class="section-head"><h2>사람별 지출</h2>
+                <a class="more" href="/transactions?year=${d.year}&month=${d.month}&tx_type=지출">내역 전체 ${chevron}</a></div>
+            <p class="caption" style="margin:-6px 0 8px;">사람을 누르면 그 사람 내역으로 이동해요</p>
             <div class="list">${d.people.map(p => `
-                <div class="list-row" style="align-items:flex-start;cursor:default;">
+                <a class="list-row person-link" href="${href(p)}" aria-label="${esc(p.name)} 내역 보기">
                     <span class="dot" style="background:${window.safeColor(p.color)};margin-top:6px;"></span>
                     <div class="grow">
                         <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;"><span class="title">${esc(p.name)}</span><b class="num" style="font-size:14.5px">${won(p.amount)} <span class="muted" style="font-weight:600;font-size:12px">${p.share}%</span></b></div>
                         <div class="chips" style="margin-top:6px;">${p.top_categories.map(tc => `<span class="chip" style="cursor:default;padding:4px 8px;font-size:11.5px;">${esc(tc.name)} ${window.wonShort(tc.amount)}</span>`).join('')}</div>
-                    </div>
-                </div>`).join('')}</div>
+                    </div>${chevron}
+                </a>`).join('')}</div>
         </div>`;
     }
 
@@ -295,7 +299,8 @@ window.GB.registerPage('analysis', function (cfg) {
         localStorage.setItem('gb_last_page', `/analysis?year=${y}&month=${m}`);
         if (!opts.fresh && cache[key(y, m)]) { render(cache[key(y, m)]); return; }
         const body = document.getElementById('an-body');
-        window.markRefreshing(body, true);
+        // 달을 옮길 때: 흐린 옛 화면 + '불러오는 중' 대신 화면 모양의 스켈레톤
+        body.innerHTML = window.pageSkeleton ? window.pageSkeleton('analysis') : '';
         try {
             const res = await fetch(`/api/analysis_data?year=${y}&month=${m}`);
             if (!res.ok) throw new Error();
@@ -304,14 +309,29 @@ window.GB.registerPage('analysis', function (cfg) {
             if (window.anY === y && window.anM === m) render(d);
         } catch (e) {
             window.showToast('데이터를 불러오지 못했어요.', 'error');
-        } finally { window.markRefreshing(body, false); }
+            body.innerHTML = `<div class="card"><div class="empty">${m}월 분석을 불러오지 못했어요.<br>
+                <button type="button" class="btn small" style="margin-top:10px;" onclick="window.anShift(0)">다시 시도</button></div></div>`;
+        }
+    }
+
+    function shiftTo(y, m, dir) {
+        const run = () => {
+            window.anY = y; window.anM = m;
+            const label = document.getElementById('an-month-label');
+            if (label) label.textContent = `${y}년 ${m}월`;
+            document.getElementById('an-body').innerHTML = window.pageSkeleton ? window.pageSkeleton('analysis') : '';
+            load(y, m);
+        };
+        if (dir) window.slidePageShift(dir, run); else run();
     }
 
     window.anShift = function(dir) {
+        if (!dir) { load(window.anY, window.anM, {fresh: true}); return; }
         const t = dir > 0 ? window.getNextMonth(window.anY, window.anM) : window.getPrevMonth(window.anY, window.anM);
-        load(t.y, t.m);
+        shiftTo(t.y, t.m, dir);
     };
-    window.onMonthJump = (y, m) => load(y, m);
+    window.swipeMonth = (dir) => window.anShift(dir);
+    window.onMonthJump = (y, m) => shiftTo(y, m, 0);
     window.onTxChanged = () => { Object.keys(cache).forEach(k => delete cache[k]); load(window.anY, window.anM, {fresh: true}); };
     window.anEdit = function(id) {
         const t = (window.anData.top_expenses || []).find(x => x.id === id);

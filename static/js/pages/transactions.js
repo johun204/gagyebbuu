@@ -3,7 +3,8 @@
 window.GB.registerPage('transactions', function (cfg) {
     window.defaultStart = cfg.defaultStart;
     window.defaultEnd = cfg.defaultEnd;
-
+    window.txYear = cfg.y;
+    window.txMonth = cfg.m;
 
     const esc = window.escapeHtml, won = window.won;
     const $ = id => document.getElementById(id);
@@ -12,13 +13,15 @@ window.GB.registerPage('transactions', function (cfg) {
 
     const pad = n => String(n).padStart(2, '0');
     const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const monthRange = (y, m) => ({ start: `${y}-${pad(m)}-01`, end: `${y}-${pad(m)}-${pad(new Date(y, m, 0).getDate())}` });
 
     /* ===== 진입 시 오늘 날짜로 자동 스크롤 =====
        내역은 최신순(내림차순)이라 여행·예약처럼 미래 날짜 내역이 있으면 화면 맨 위가 미래다.
        그래서 들어오면 오늘(또는 오늘 이전 가장 가까운 날짜) 묶음까지 한 번만 스르륵 내려 준다.
        - 검색어가 있으면(사용자가 찾는 중) 건드리지 않는다.
        - 맨 위가 이미 오늘이거나 과거면 스크롤하지 않는다.
-       - 11월 내역처럼 오늘이 아닌 달을 보고 있으면 미래 내역이 없어 자연히 동작하지 않는다. */
+       - 11월 내역처럼 오늘이 아닌 달을 보고 있으면 미래 내역이 없어 자연히 동작하지 않는다.
+       - 이번 달로 돌아오면(월 이동) 다시 한 번 동작한다. */
     const AUTO_SCROLL_OFFSET = 68;   // 위쪽 여유(px). 오늘 헤더가 상단에 딱 붙지 않게
     const AUTO_SCROLL_MAX_PAGES = 5; // 오늘 묶음이 나올 때까지 이어 받는 페이지 상한(무한 루프 방지)
     let autoScrollDone = false;      // 이번 진입에서 이미 처리했는지 (필터·더보기·수정 때는 다시 튀지 않게)
@@ -59,12 +62,85 @@ window.GB.registerPage('transactions', function (cfg) {
         window.scrollTo({ top: scrollTopFor(target), behavior: 'smooth' });
     }
 
+    /* ===== 월 이동 (헤더 < >·월 선택·좌우 스와이프) =====
+       새 달의 1일~말일로 조회 기간을 갱신하고, 화면은 방향감 있는 전환 + 목록 스켈레톤으로 바꾼다. */
+    function showMonth(y, m, dir) {
+        const run = () => {
+            window.txYear = y; window.txMonth = m;
+            const label = $('tx-month-label');
+            if (label) label.textContent = `${y}년 ${m}월`;
+            window.setStoredMonth(y, m);
+            window.history.replaceState(window.history.state, '', `/transactions?year=${y}&month=${m}`);
+            localStorage.setItem('gb_last_page', `/transactions?year=${y}&month=${m}`);
+            const r = monthRange(y, m);
+            window.defaultStart = r.start; window.defaultEnd = r.end;
+            $('search_start_date').value = r.start;
+            $('search_end_date').value = r.end;
+            $('filter-panel').classList.remove('open');
+            updatePeriodText();
+            autoScrollDone = false;      // 이번 달로 돌아오면 다시 오늘 묶음으로 내려 준다
+            quietLoad = true;            // '최신 데이터 불러오는 중' 대신 목록 스켈레톤
+            window.loadMoreResults(true).then(autoScrollToToday);
+        };
+        if (dir) window.slidePageShift(dir, run);
+        else run();
+    }
+    window.txShift = function (dir) {
+        const t = dir > 0 ? window.getNextMonth(window.txYear, window.txMonth)
+                          : window.getPrevMonth(window.txYear, window.txMonth);
+        showMonth(t.y, t.m, dir);
+    };
+    window.onMonthJump = (y, m) => showMonth(y, m, 0);
+    window.swipeMonth = (dir) => window.txShift(dir);
+
+    /* ===== 조회 기간·사람 필터 표시 ===== */
+    const shortDate = v => v.slice(5).replace('-', '.');
+    const fullDate = v => v.replace(/-/g, '.');
+    function updatePeriodText() {
+        const s = $('search_start_date').value, e = $('search_end_date').value;
+        const el = $('tx-period-text');
+        if (!el) return;
+        if (!s && !e) { el.textContent = '전체 기간'; return; }
+        if (!s) { el.textContent = `~ ${fullDate(e)}`; return; }
+        if (!e) { el.textContent = `${fullDate(s)} ~`; return; }
+        const thisYear = todayKst().slice(0, 4);
+        const left = s.slice(0, 4) === thisYear ? shortDate(s) : fullDate(s);
+        const right = (s.slice(0, 4) === e.slice(0, 4) && e.slice(0, 4) === thisYear) ? shortDate(e) : fullDate(e);
+        el.textContent = `${left} ~ ${right}`;
+    }
+    function syncPersonChips() {
+        const v = $('search_transactor').value;
+        document.querySelectorAll('.person-chips .chip').forEach(c => c.classList.toggle('active', (c.dataset.person || '') === v));
+    }
+    function updateActivePerson() {
+        const v = $('search_transactor').value;
+        const chip = $('tx-person-chip');
+        if (!chip) return;
+        if (!v) { chip.hidden = true; chip.style.display = 'none'; chip.textContent = ''; return; }
+        chip.hidden = false;
+        chip.style.display = 'inline-flex';
+        chip.innerHTML = `<span class="dot" style="background:${window.safeColor(personColor(v))}"></span>${esc(v)}<span class="x" aria-hidden="true">✕</span>`;
+        chip.setAttribute('aria-label', `${v} 필터 해제`);
+    }
+    function personColor(name) {
+        const btn = Array.from(document.querySelectorAll('.person-chips .chip')).find(c => c.dataset.person === name);
+        return (btn && btn.dataset.color) || '';
+    }
+    window.setPersonFilter = function (name) {
+        $('search_transactor').value = name || '';
+        syncPersonChips();
+        updateActivePerson();
+        window.loadMoreResults(true);
+    };
+    window.clearPersonFilter = function () { window.setPersonFilter(''); };
+
     function syncTypeChips() {
         const v = $('search_tx_type').value;
         document.querySelectorAll('.type-chips .chip').forEach(c => c.classList.toggle('active', c.dataset.type === v));
     }
     function updateFilterCount() {
         let n = 0;
+        if ($('search_transactor').value) n++;
         if ($('search_category_select').value) n++;
         if ($('search_min_amount').value || $('search_max_amount').value) n++;
         if ($('search_exclude_budget_only').checked || $('search_exclude_analysis_only').checked) n++;
@@ -72,6 +148,10 @@ window.GB.registerPage('transactions', function (cfg) {
         const el = $('filter-count');
         el.textContent = n; el.style.display = n ? 'inline-flex' : 'none';
     }
+
+    // 목록 스켈레톤 (월 이동처럼 새 데이터를 받는 동안 빈 화면·'불러오는 중' 알약 대신 보여준다)
+    const txSkeleton = rows => `<div class="sk-head">${window.sk.line(10, '96px', 0)}</div>` +
+        `<div class="day-group list">${window.sk.rows(rows || 5)}</div>`;
 
     window.txItemHtml = function(tx) {
         return `<button type="button" class="list-row" onclick="window.openTxSheet({tx: window.txDataStore[${tx.id}]})">
@@ -98,6 +178,7 @@ window.GB.registerPage('transactions', function (cfg) {
     };
 
     window.searchRefreshing = false;
+    let quietLoad = false;   // 월 이동 시: 흐림 + '불러오는 중' 대신 목록 스켈레톤
     const stopRefreshing = () => {
         if (window.searchRefreshing) { window.searchRefreshing = false; window.markRefreshing($('tx-results'), false); }
     };
@@ -106,11 +187,13 @@ window.GB.registerPage('transactions', function (cfg) {
         const results = $('tx-results');
         if (reset) {
             window.searchState = { page: 1, hasNext: true, isLoading: false, lastDate: '' };
-            if (!window.searchRefreshing) { window.searchRefreshing = true; window.markRefreshing(results, true); }
+            if (quietLoad) { results.innerHTML = txSkeleton(5); }
+            else if (!window.searchRefreshing) { window.searchRefreshing = true; window.markRefreshing(results, true); }
             updateFilterCount();
+            updatePeriodText();
         }
         const s = window.searchState;
-        if (s.isLoading || !s.hasNext) return;
+        if (s.isLoading || !s.hasNext) { quietLoad = false; return; }
         s.isLoading = true;
         const btn = document.querySelector('#load-more-wrap button');
         if (btn && !reset) { btn.textContent = '불러오는 중...'; }
@@ -146,7 +229,7 @@ window.GB.registerPage('transactions', function (cfg) {
             window.refreshResultsObserver();
         } catch (e) {
             stopRefreshing();
-        } finally { s.isLoading = false; }
+        } finally { s.isLoading = false; quietLoad = false; }
     };
 
     if (window.txResultsObserver) window.txResultsObserver.disconnect();
@@ -182,10 +265,13 @@ window.GB.registerPage('transactions', function (cfg) {
         $('search_min_amount').value = '';
         $('search_max_amount').value = '';
         $('search_category_select').value = '';
+        $('search_transactor').value = '';
         $('search_exclude_budget_only').checked = false;
         $('search_exclude_analysis_only').checked = false;
         $('search_tx_type').value = '';
         syncTypeChips();
+        syncPersonChips();
+        updateActivePerson();
         window.loadMoreResults(true);
     };
 
@@ -207,7 +293,10 @@ window.GB.registerPage('transactions', function (cfg) {
     };
 
     syncTypeChips();
+    syncPersonChips();
+    updateActivePerson();
     updateFilterCount();
+    updatePeriodText();
     // 진입 후 첫 조회가 끝난 뒤에만 오늘 날짜로 자동 스크롤 (이후 필터·더보기·수정 때는 하지 않는다)
     window.loadMoreResults(true).then(autoScrollToToday);
 });

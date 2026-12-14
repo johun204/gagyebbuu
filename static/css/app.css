@@ -210,6 +210,20 @@ dialog h3 { font-size: 17px; font-weight: 700; }
 @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 .is-refreshing { opacity: .45; transition: opacity .2s; pointer-events: none; }
 
+/* 목록·달력 스켈레톤 (월 이동·탭 이동에서 실제 목록 모양 그대로) */
+.sk-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
+.sk-row + .sk-row { border-top: 1px solid var(--line); }
+.sk-row .grow { flex: 1; min-width: 0; }
+.sk-avatar { width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; }
+.sk-head { padding: 16px 4px 6px; }
+.sk-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-bottom: 12px; }
+.tile.skeleton { background: var(--surface-2); border-color: var(--line); }
+
+/* 화면이 바뀔 때 살짝 떠오르는 등장 (덜컥 바뀌는 느낌 제거) */
+#app-content.page-enter { animation: pageIn .2s cubic-bezier(.22, .61, .36, 1); }
+@keyframes pageIn { from { opacity: .45; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #app-content.page-enter { animation: none; } }
+
 /* 이전 데이터를 보여주며 최신 데이터를 불러오는 중 */
 .refresh-pill { position: fixed; top: calc(env(safe-area-inset-top) + 58px); left: 50%; transform: translate(-50%, -10px); z-index: 9998; display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: var(--r-full); background: var(--text); color: var(--bg); font-size: 12.5px; font-weight: 700; box-shadow: 0 6px 20px rgba(0, 0, 0, .16); opacity: 0; pointer-events: none; transition: opacity .2s ease, transform .2s ease; white-space: nowrap; }
 .refresh-pill.show { opacity: 1; transform: translate(-50%, 0); }
@@ -291,8 +305,12 @@ table.data th { color: var(--text-3); font-weight: 600; font-size: 11.5px; }
 .cat-row .bar span { display: block; height: 100%; border-radius: 999px; background: var(--brand); opacity: .85; }
 .change { font-size: 11.5px; font-weight: 700; }
 .change.up { color: var(--expense); } .change.down { color: var(--good); }
-.person-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; }
+.person-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; color: inherit; text-decoration: none; }
 .person-row .name { flex: 1; font-weight: 600; }
+.person-row .icon { color: var(--text-3); opacity: .7; }
+.person-row:active { opacity: .72; }
+.person-link { align-items: flex-start; }
+.person-link .icon { color: var(--text-3); margin-top: 4px; }
 #home-body { transition: opacity .2s; }
 
 /* ===== 분석 ===== */
@@ -365,6 +383,13 @@ table.data th { color: var(--text-3); font-weight: 600; font-size: 11.5px; }
 .month-sum b { font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* ===== 내역 ===== */
+/* 조회 중인 기간 + 걸린 사람 필터 */
+.tx-period { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -2px 2px 10px; min-height: 24px; }
+.tx-period .period-text { font-size: 12.5px; font-weight: 600; color: var(--text-3); letter-spacing: -0.005em; font-variant-numeric: tabular-nums; }
+.person-chip { padding: 3px 8px; font-size: 12px; background: var(--brand-soft); color: var(--brand); border-color: color-mix(in srgb, var(--brand) 22%, transparent); }
+.person-chip[hidden] { display: none; }
+.person-chip .x { font-size: 10px; opacity: .7; margin-left: 1px; }
+.person-chips .chip .dot { width: 7px; height: 7px; }
 .search-box { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 2px 4px 2px 12px; }
 .search-box .icon { color: var(--text-3); }
 .search-box input { flex: 1; min-width: 0; border: none; background: transparent; outline: none; font-size: 15px; padding: 9px 0; }

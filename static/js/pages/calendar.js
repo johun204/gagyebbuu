@@ -109,11 +109,13 @@ window.GB.registerPage('calendar', function (cfg) {
         localStorage.setItem('gb_last_page', `/calendar?year=${y}&month=${m}`);
         const wrap = document.getElementById('calendar-slider-wrapper');
         const loading = !window.allMonthsData[`${y}-${m}`];
-        if (loading) window.markRefreshing(wrap, true);
+        // 앞뒤 달을 미리 받아 두므로 보통은 바로 그려진다. 못 받았을 때만 잠깐 흐려지고,
+        // 위쪽 '최신 데이터 불러오는 중' 알약은 띄우지 않는다 (달력은 그리드 자체가 피드백).
+        if (loading) window.markRefreshing(wrap, true, true);
         let data;
         try { data = await window.fetchMonthData(y, m); }
         catch (e) { window.showToast('데이터를 불러오지 못했어요.', 'error'); return; }
-        finally { if (loading) window.markRefreshing(wrap, false); }
+        finally { if (loading) window.markRefreshing(wrap, false, true); }
         if (!keepDate) window.selectedDate = defaultDateFor(y, m);
         document.getElementById('slide-curr').innerHTML = window.renderCalendarGrid(data);
         fitHeight();
@@ -142,6 +144,7 @@ window.GB.registerPage('calendar', function (cfg) {
         }, 300);
     };
     window.onMonthJump = (y, m) => showMonth(y, m, false);
+    window.swipeMonth = (dir) => window.shiftMonth(dir);   // 달력 그리드 밖에서 민 경우 (router 가 넘김)
     window.txSheetDefaultDate = () => window.selectedDate;
     window.onTxChanged = async () => { window.allMonthsData = {}; await showMonth(window.currentY, window.currentM, true); };
 
