@@ -106,7 +106,7 @@ window.GB.registerPage('home', function (cfg) {
         const max = Math.max(...d.categories.map(c => c.amount));
         const rows = d.categories.map(c => {
             let ch = '';
-            if (c.change_pct !== null && c.change_pct !== 0) ch = `<span class="change ${c.change_pct > 0 ? 'up' : 'down'}">${c.change_pct > 0 ? '▲' : '▼'}${Math.abs(c.change_pct)}%</span>`;
+            if (c.change_pct !== null && c.change_pct !== 0) ch = `<span class="change ${c.change_pct > 0 ? 'up' : 'down'}">${c.change_pct > 0 ? '▲' : '▼'}${Math.abs(c.change_pct) >= 1000 ? '999%+' : Math.abs(c.change_pct) + '%'}</span>`;
             else if (c.id && c.prev_amount === 0) ch = `<span class="change muted">새로 생김</span>`;
             const inner = `
                 <span class="dot" style="background:${window.safeColor(c.color)};width:7px;height:7px"></span>

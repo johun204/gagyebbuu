@@ -409,7 +409,9 @@ def build_insights(ctx, budget, cats, cat_budgets, weekdays, biggest):
            and c['amount'] - c['prev_amount'] >= 30000]
     if ups:
         c = max(ups, key=lambda r: r['amount'] - r['prev_amount'])
-        out.append(('warning', f"'{c['name']}' 지출이 {period}보다 {c['change_pct']}% 늘었어요. (+{won(c['amount'] - c['prev_amount'])})"))
+        # 배수로 커진 경우(예: 4,956%)는 숫자보다 금액이 읽기 쉽다
+        how = f"{c['change_pct']}% 늘었어요" if c['change_pct'] < 1000 else "크게 늘었어요"
+        out.append(('warning', f"'{c['name']}' 지출이 {period}보다 {how}. (+{won(c['amount'] - c['prev_amount'])})"))
     downs = [c for c in cats if c['id'] and c['change_pct'] is not None and c['change_pct'] <= -20
              and c['prev_amount'] - c['amount'] >= 30000]
     if downs:

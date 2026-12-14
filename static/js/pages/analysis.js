@@ -12,8 +12,10 @@ window.GB.registerPage('analysis', function (cfg) {
     cache[key(window.anY, window.anM)] = initial;
 
     const chevron = window.ICONS['chevron-right'];
+    // 배수로 커진 증감(예: ▲4956%)은 '999%+'로 줄여 숫자가 화면을 밀지 않게 한다
+    const pctText = v => Math.abs(v) >= 1000 ? '999%+' : Math.abs(v) + '%';
     const changeHtml = c => (c.change_pct !== null && c.change_pct !== 0)
-        ? `<span class="change ${c.change_pct > 0 ? 'up' : 'down'}">${c.change_pct > 0 ? '▲' : '▼'}${Math.abs(c.change_pct)}%</span>`
+        ? `<span class="change ${c.change_pct > 0 ? 'up' : 'down'}">${c.change_pct > 0 ? '▲' : '▼'}${pctText(c.change_pct)}</span>`
         : (c.prev_amount === 0 ? '<span class="change muted">새로 생김</span>' : '');
     const signed = n => `${n > 0 ? '+' : '−'}${won(Math.abs(n))}`;
 
