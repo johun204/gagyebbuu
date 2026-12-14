@@ -13,6 +13,52 @@ window.GB.registerPage('transactions', function (cfg) {
     const pad = n => String(n).padStart(2, '0');
     const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
+    /* ===== 진입 시 오늘 날짜로 자동 스크롤 =====
+       내역은 최신순(내림차순)이라 여행·예약처럼 미래 날짜 내역이 있으면 화면 맨 위가 미래다.
+       그래서 들어오면 오늘(또는 오늘 이전 가장 가까운 날짜) 묶음까지 한 번만 스르륵 내려 준다.
+       - 검색어가 있으면(사용자가 찾는 중) 건드리지 않는다.
+       - 맨 위가 이미 오늘이거나 과거면 스크롤하지 않는다.
+       - 11월 내역처럼 오늘이 아닌 달을 보고 있으면 미래 내역이 없어 자연히 동작하지 않는다. */
+    const AUTO_SCROLL_OFFSET = 68;   // 위쪽 여유(px). 오늘 헤더가 상단에 딱 붙지 않게
+    const AUTO_SCROLL_MAX_PAGES = 5; // 오늘 묶음이 나올 때까지 이어 받는 페이지 상한(무한 루프 방지)
+    let autoScrollDone = false;      // 이번 진입에서 이미 처리했는지 (필터·더보기·수정 때는 다시 튀지 않게)
+
+    // 한국 시간 기준 오늘 (YYYY-MM-DD). 기기 시간대가 달라도 날짜가 어긋나지 않게.
+    function todayKst() {
+        try {
+            return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+        } catch (e) { return ymd(new Date()); }
+    }
+    function dateHeads() {
+        return Array.from(document.querySelectorAll('#tx-results .date-head'));
+    }
+    function scrollTopFor(el) {
+        // 늘 붙어 있는 오프라인 안내 바가 있으면 그 높이만큼 더 비켜 준다.
+        const bar = document.querySelector('.offline-bar');
+        const barH = (bar && getComputedStyle(bar).display !== 'none') ? bar.offsetHeight + 8 : 0;
+        return Math.max(0, el.getBoundingClientRect().top + window.scrollY - barH - AUTO_SCROLL_OFFSET);
+    }
+    async function autoScrollToToday() {
+        if (autoScrollDone) return;
+        const heads = dateHeads();
+        const today = todayKst();
+        // 검색어가 있거나, 맨 위 날짜가 이미 오늘 이하거나, 목록이 비었으면 그대로 둔다.
+        if (!heads.length || ($('search_keyword') && $('search_keyword').value.trim())) { return; }
+        if (!((heads[0].dataset.date || '') > today)) { autoScrollDone = true; return; }
+        autoScrollDone = true;   // 아래에서 더 받아 오는 동안 다시 불리지 않게 먼저 잠근다
+
+        let target = heads.find(el => el.dataset.date <= today);
+        let pages = 1;
+        // 1페이지가 전부 미래 날짜면, 오늘 이하 묶음이 나올 때까지 이어 받는다.
+        while (!target && window.searchState.hasNext && pages < AUTO_SCROLL_MAX_PAGES) {
+            await window.loadMoreResults(false);
+            pages++;
+            target = dateHeads().find(el => el.dataset.date <= today);
+        }
+        if (!target) return;
+        window.scrollTo({ top: scrollTopFor(target), behavior: 'smooth' });
+    }
+
     function syncTypeChips() {
         const v = $('search_tx_type').value;
         document.querySelectorAll('.type-chips .chip').forEach(c => c.classList.toggle('active', c.dataset.type === v));
@@ -85,7 +131,7 @@ window.GB.registerPage('transactions', function (cfg) {
                 window.txDataStore[tx.id] = tx;
                 if (tx.date !== s.lastDate) {
                     s.lastDate = tx.date;
-                    results.insertAdjacentHTML('beforeend', `<div class="date-head"><span>${window.getDowStr(tx.date)}</span></div><div class="day-group list"></div>`);
+                    results.insertAdjacentHTML('beforeend', `<div class="date-head" data-date="${tx.date}"><span>${window.getDowStr(tx.date)}</span></div><div class="day-group list"></div>`);
                     group = results.lastElementChild;
                 }
                 group.insertAdjacentHTML('beforeend', window.txItemHtml(tx));
@@ -162,5 +208,6 @@ window.GB.registerPage('transactions', function (cfg) {
 
     syncTypeChips();
     updateFilterCount();
-    window.loadMoreResults(true);
+    // 진입 후 첫 조회가 끝난 뒤에만 오늘 날짜로 자동 스크롤 (이후 필터·더보기·수정 때는 하지 않는다)
+    window.loadMoreResults(true).then(autoScrollToToday);
 });
