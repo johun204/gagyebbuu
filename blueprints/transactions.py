@@ -1,7 +1,9 @@
 from datetime import datetime, timedelta
+from urllib.parse import urlsplit
 from flask import Blueprint, render_template, request, jsonify, redirect, url_for, g
 from sqlalchemy.orm import joinedload
 
+import clock
 from models import db, User, Category, Transaction, DetectedTx
 from helpers import (spa_redirect, get_or_create_uncategorized, month_range, require_ledger, json_error,
                      parse_amount, parse_int, parse_datetime, parse_year_month, clean_text, safe_next_url,
@@ -12,6 +14,8 @@ transactions_bp = Blueprint('transactions', __name__)
 
 # 자동 분류 추정에 사용하는 과거 조회 기간
 _SUGGEST_DAYS = 90
+# 목록 페이지 번호 상한. offset 이 너무 커지면 DB 가 느려지고, 파이썬 정수가 SQL 정수 범위를 넘으면 오류가 난다.
+MAX_PAGE = 1000
 
 
 def suggest_category_id(ledger_id, tx_type, title, amount, uncat_id, before_dt=None):
@@ -21,7 +25,7 @@ def suggest_category_id(ledger_id, tx_type, title, amount, uncat_id, before_dt=N
     추정 실패 시 None."""
     if not title:
         return None
-    before_dt = before_dt or datetime.now()
+    before_dt = before_dt or clock.kst_now()
     since = before_dt - timedelta(days=_SUGGEST_DAYS)
     base = Transaction.query.filter(
         Transaction.ledger_id == ledger_id,
@@ -46,7 +50,6 @@ def _parse_date_arg(name):
         return None
     return datetime.strptime(value, "%Y-%m-%d")
 
-
 def _escape_like(s):
     return s.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
 
@@ -57,7 +60,7 @@ def _read_tx_form():
     if tx_type not in TX_TYPES:
         return None, '수입/지출 구분이 올바르지 않습니다.'
     amount = parse_amount(request.form.get('amount'))
-    if amount is None:
+    if amount is None or amount <= 0:  # 0원은 가계부에 남길 의미가 없고, 예산·통계를 왜곡한다
         return None, '금액을 올바르게 입력해주세요.'
     dt = parse_datetime(request.form.get('date'), request.form.get('time'))
     if dt is None:
@@ -88,7 +91,7 @@ def transactions():
     user, ledger = g.user, g.ledger
     categories = Category.query.filter_by(ledger_id=ledger.id).order_by(Category.sort_order.asc(), Category.id.asc()).all()
 
-    now = datetime.now()
+    now = clock.kst_now()
     ym = parse_year_month(request.args.get('year'), request.args.get('month'))
     target_year, target_month = ym if ym else (now.year, now.month)
 
@@ -113,7 +116,9 @@ def transactions():
 @require_ledger
 def api_transactions():
     ledger = g.ledger
-    page = max(parse_int(request.args.get('page')) or 1, 1)
+    # page 상한을 두지 않으면 offset 이 SQL 정수 범위를 넘어 500 이 난다 (예: page=999999999999999999999)
+    page = parse_int(request.args.get('page')) or 1
+    page = min(max(page, 1), MAX_PAGE)
     per_page = 20
 
     query = Transaction.query.filter(Transaction.ledger_id == ledger.id)
@@ -184,7 +189,7 @@ def api_title_suggest():
     if amount is None:
         return jsonify([])
     tx_type = request.args.get('tx_type', '지출')
-    since = datetime.now() - timedelta(days=_SUGGEST_DAYS)
+    since = clock.kst_now() - timedelta(days=_SUGGEST_DAYS)
     rows = Transaction.query.filter(
         Transaction.ledger_id == user.ledger_id,
         Transaction.tx_type == tx_type,
@@ -341,6 +346,5 @@ def delete_transaction(tx_id):
 
 
 def _path_of(url):
-    from urllib.parse import urlsplit
     parts = urlsplit(url)
     return parts.path + (('?' + parts.query) if parts.query else '')

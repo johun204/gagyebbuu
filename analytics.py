@@ -189,6 +189,8 @@ def budget_status(budget, spent, ctx):
         'budget': budget, 'spent': spent, 'remaining': remaining,
         'used_pct': round(spent / budget * 100, 1),
         'pace_pct': None, 'per_day': None, 'days_left': None, 'projected': None,
+        # 화면이 지난 달/이번 달/아직 오지 않은 달을 구분해 문구를 골라 쓴 수 있게 함께 넘긴다
+        'is_current': ctx['is_current'], 'is_future': ctx['is_future'],
     }
     if ctx['is_current']:
         days_left = dim - elapsed + 1  # 오늘 포함

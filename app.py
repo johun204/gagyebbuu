@@ -8,26 +8,44 @@ if hasattr(time, 'tzset'):
 
 import jwt
 from flask import Flask, request, jsonify, render_template
+from sqlalchemy.pool import NullPool
 
 import config
 from models import db, User, Ledger
 from helpers import wants_json, norm_color
 
+_DB_URI = config.get_database_uri()
+_IS_SQLITE = _DB_URI.startswith('sqlite')
+# Vercel/AWS Lambda 같은 서버리스는 함수 인스턴스마다 프로세스가 뜨고 사라진다
+_IS_SERVERLESS = bool(os.environ.get('VERCEL') or os.environ.get('AWS_LAMBDA_FUNCTION_NAME') or os.environ.get('AWS_REGION'))
+
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
 
-app.config['SQLALCHEMY_DATABASE_URI'] = config.get_database_uri()
+app.config['SQLALCHEMY_DATABASE_URI'] = _DB_URI
 # 서버리스 함수가 재사용될 때 Neon 쪽에서 이미 끊긴 커넥션을 그대로 쓰다가
-# "SSL connection has been closed unexpectedly" 로 죽는 문제 방지 (사용 전 핑 체크 후 재연결)
-app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {'pool_pre_ping': True}
+# "SSL connection has been closed unexpectedly" 로 죽는 문제 방지 (사용 전 핑 체크 후 재연결).
+# 함수 인스턴스가 늘 커넥션을 잡고 있으면 Neon 한도를 금방 소진하므로 서버리스에서는 NullPool(요청당 1개),
+# 아니라면 오래된 커넥션을 돌려쓰지 않도록 pool_recycle 을 둔다.
+_engine_options = {'pool_pre_ping': True}
+if not _IS_SQLITE:
+    if _IS_SERVERLESS:
+        _engine_options.update({'poolclass': NullPool, 'connect_args': {'connect_timeout': 5}})
+    else:
+        _engine_options.update({'pool_recycle': 300, 'pool_size': 5, 'max_overflow': 5})
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = _engine_options
 # CSV 불러오기 등 업로드 최대 크기 (서버리스 메모리 보호)
 app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
 db.init_app(app)
 # 템플릿에서 저장된 색을 현재 팔레트 색으로 바꿔 쓰기: {{ user.color | palette }}
 app.jinja_env.filters['palette'] = norm_color
 
-with app.app_context():
-    db.create_all()
+# 스키마는 모델/마이그레이션으로 관리한다. 예전에는 import 시점에 db.create_all() 을 불러서
+# 운영 DB에 테이블 확인 질의가 콜드스타트마다 나가고 DB가 잠깐 흔들리면 모든 요청이 죽었다.
+# 이제는 로컬 sqlite 개발에서만 만든다 (운영 스키마는 migrate.py / Alembic).
+if _IS_SQLITE and not _IS_SERVERLESS:
+    with app.app_context():
+        db.create_all()
 
 from blueprints.auth import auth_bp
 from blueprints.home import home_bp
@@ -87,6 +105,10 @@ def set_security_headers(response):
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('X-Frame-Options', 'DENY')
     response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    response.headers.setdefault('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()')
+    # HSTS 는 https 에서만 의미가 있다 (로컬 http 개발에서 붙으면 브라우저가 기억해 버린다)
+    if request.is_secure:
+        response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
     return response
 
 

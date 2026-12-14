@@ -2,6 +2,9 @@ import random
 from datetime import datetime
 from functools import wraps
 from flask import request, redirect, jsonify, url_for, g
+from sqlalchemy.exc import IntegrityError
+
+import clock
 from models import db, User, Ledger, Category
 
 # 사용자/'함께'/분류에 배정되는 색상 풀 (차트에서 사람·분류를 구분하는 색).
@@ -127,18 +130,24 @@ def get_kakao_redirect_uri():
 
 
 def month_range(year, month):
-    start = datetime(year, month, 1)
-    end = datetime(year + 1, 1, 1) if month == 12 else datetime(year, month + 1, 1)
-    return start, end
+    return clock.month_range(year, month)
 
 
 def get_or_create_uncategorized(ledger_id):
+    """가계부의 '미분류' 분류 id. 동시에 두 요청이 처음 만들려 해도 하나만 남긴다."""
     cat = Category.query.filter_by(ledger_id=ledger_id, name=UNCATEGORIZED).first()
-    if not cat:
-        existing_colors = [c.color for c in Category.query.filter_by(ledger_id=ledger_id).all() if c.color]
-        cat = Category(ledger_id=ledger_id, name=UNCATEGORIZED, is_default=True, sort_order=-1, color=pick_random_color(existing_colors))
-        db.session.add(cat)
+    if cat:
+        return cat.id
+    existing_colors = [c.color for c in Category.query.filter_by(ledger_id=ledger_id).all() if c.color]
+    cat = Category(ledger_id=ledger_id, name=UNCATEGORIZED, is_default=True, sort_order=-1, color=pick_random_color(existing_colors))
+    db.session.add(cat)
+    try:
         db.session.flush()
+    except IntegrityError:  # 다른 요청이 먼저 만들었다
+        db.session.rollback()
+        cat = Category.query.filter_by(ledger_id=ledger_id, name=UNCATEGORIZED).first()
+        if not cat:
+            raise
     return cat.id
 
 

@@ -1,7 +1,9 @@
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from flask import Blueprint, request, jsonify
 from pywebpush import webpush, WebPushException
+from sqlalchemy.exc import IntegrityError
 
 import config
 from models import db, User, PushSubscription, PushLog
@@ -10,7 +12,39 @@ from helpers import json_error
 push_bp = Blueprint('push', __name__)
 log = logging.getLogger(__name__)
 
-_PUSH_TIMEOUT = 5  # 초. 푸시 서버가 느려도 거래 등록 응답이 오래 막히지 않도록
+# 초. 푸시 서버가 느려도 거래 등록 응답이 오래 막히지 않도록 (Vercel 함수 제한 10초 안에 끝나야 한다)
+_PUSH_TIMEOUT = 2
+_MAX_WORKERS = 8
+
+
+def _send_one(sub, payload):
+    """구독 하나에 보낸다. 돌려주는 값은 실패한 구독을 정리할 때 쓰는 상태 코드 (성공/모름이면 None)."""
+    try:
+        webpush(
+            subscription_info={
+                'endpoint': sub.endpoint,
+                'keys': {'p256dh': sub.p256dh, 'auth': sub.auth}
+            },
+            data=payload,
+            vapid_private_key=config.VAPID_PRIVATE_KEY,
+            vapid_claims={'sub': config.VAPID_CLAIM_EMAIL},
+            timeout=_PUSH_TIMEOUT
+        )
+        return None
+    except WebPushException as e:
+        return getattr(e.response, 'status_code', None)
+    except Exception:
+        log.exception('web push failed')
+        return None
+
+
+def _send_all(subs, payload):
+    """구독 전체에 병렬로 보낸다. 순차 전송은 구독이 2~4개만 돼도 함수 제한을 넘겨 504 가 났다(→ 거래 중복 등록)."""
+    if not subs:
+        return {}
+    with ThreadPoolExecutor(max_workers=min(_MAX_WORKERS, len(subs))) as pool:
+        results = list(pool.map(lambda s: _send_one(s, payload), subs))
+    return {sub.id: status for sub, status in zip(subs, results)}
 
 
 def notify_partner(ledger_id, actor_user_id, title, body):
@@ -30,27 +64,13 @@ def notify_partner(ledger_id, actor_user_id, title, body):
 
         subs = PushSubscription.query.filter(PushSubscription.user_id.in_(partner_ids)).all()
         payload = json.dumps({'title': title, 'body': body, 'url': '/home'})
+        statuses = _send_all(subs, payload)
 
-        for sub in subs:
-            try:
-                webpush(
-                    subscription_info={
-                        'endpoint': sub.endpoint,
-                        'keys': {'p256dh': sub.p256dh, 'auth': sub.auth}
-                    },
-                    data=payload,
-                    vapid_private_key=config.VAPID_PRIVATE_KEY,
-                    vapid_claims={'sub': config.VAPID_CLAIM_EMAIL},
-                    timeout=_PUSH_TIMEOUT
-                )
-            except WebPushException as e:
-                status = getattr(e.response, 'status_code', None)
-                if status in (404, 410):
-                    db.session.delete(sub)  # 만료된 구독 정리
-            except Exception:
-                log.exception('web push failed')
-
-        db.session.commit()
+        expired = [sub for sub in subs if statuses.get(sub.id) in (404, 410)]
+        for sub in expired:  # 만료된 구독 정리
+            db.session.delete(sub)
+        if expired:
+            db.session.commit()
     except Exception:
         db.session.rollback()
         log.exception('notify_partner failed')
@@ -82,7 +102,18 @@ def subscribe():
     sub.user_id = request.user_id
     sub.p256dh = p256dh
     sub.auth = auth
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        # 같은 기기가 동시에 두 번 구독하면 endpoint 유니크 제약에 걸린다. 먼저 들어간 행을 갱신해 마무리한다.
+        db.session.rollback()
+        sub = PushSubscription.query.filter_by(endpoint=endpoint).first()
+        if not sub:
+            return json_error('구독 정보를 저장하지 못했습니다.', 500)
+        sub.user_id = request.user_id
+        sub.p256dh = p256dh
+        sub.auth = auth
+        db.session.commit()
     return jsonify({'success': True})
 
 

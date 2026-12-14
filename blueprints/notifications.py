@@ -2,12 +2,12 @@ import logging
 from datetime import datetime, timedelta
 from flask import Blueprint, render_template, request, jsonify, g
 
+import clock
 from models import db, Category, Transaction, PushLog, DetectedTx
 from helpers import (require_ledger, json_error, clean_text, get_or_create_uncategorized, parse_int,
                      TX_TYPES, MAX_TITLE_LEN, MAX_AMOUNT)
 from txparse import parse_notification, MAX_RAW_LEN
 from blueprints.push import notify_partner
-from blueprints.transactions import suggest_category_id
 
 notifications_bp = Blueprint('notifications', __name__)
 log = logging.getLogger(__name__)
@@ -16,10 +16,11 @@ LOG_KEEP_DAYS = 30        # 알림 목록 보관 기간
 DETECTED_KEEP_DAYS = 7    # 감지 내역 유효 기간
 _DUP_WINDOW = timedelta(minutes=3)  # 문자와 카드앱이 같은 결제를 각각 알리는 경우를 하나로 본다
 _MAX_BULK = 100
+_SUGGEST_DAYS = 90        # 자동 분류 추정에 보는 과거 기간 (transactions._SUGGEST_DAYS 와 같게)
 
 
 def purge_old(user_id):
-    now = datetime.now()
+    now = clock.kst_now()
     PushLog.query.filter(PushLog.user_id == user_id,
                          PushLog.created_at < now - timedelta(days=LOG_KEEP_DAYS)).delete()
     DetectedTx.query.filter(DetectedTx.user_id == user_id,
@@ -28,7 +29,7 @@ def purge_old(user_id):
 
 def badge_counts(user_id):
     """상단 종 버튼 배지용 (안 읽은 알림 수, 대기 중인 감지 내역 수)."""
-    now = datetime.now()
+    now = clock.kst_now()
     unread = PushLog.query.filter(PushLog.user_id == user_id, PushLog.is_read.is_(False),
                                   PushLog.created_at >= now - timedelta(days=LOG_KEEP_DAYS)).count()
     detected = DetectedTx.query.filter(DetectedTx.user_id == user_id,
@@ -37,7 +38,7 @@ def badge_counts(user_id):
 
 
 def _valid_detected(user_id):
-    since = datetime.now() - timedelta(days=DETECTED_KEEP_DAYS)
+    since = clock.kst_now() - timedelta(days=DETECTED_KEEP_DAYS)
     return DetectedTx.query.filter(DetectedTx.user_id == user_id, DetectedTx.created_at >= since)
 
 
@@ -49,21 +50,48 @@ def _serialize_detected(d, cat):
         'source_label': d.source_label, 'raw_text': d.raw_text,
         'category_id': cat.id if cat else None, 'category': cat.name if cat else None,
         'detected_at': d.created_at.strftime('%Y-%m-%d %H:%M'),
-        'days_left': max(0, (expires - datetime.now()).days),
+        'days_left': max(0, (expires - clock.kst_now()).days),
     }
 
 
-def _suggested_category(ledger_id, d, uncat_id):
-    if d.tx_type != '지출':
-        return None
-    cat_id = suggest_category_id(ledger_id, d.tx_type, d.title, d.amount, uncat_id)
-    return db.session.get(Category, cat_id) if cat_id else None
+def suggested_category_ids(ledger_id, items, uncat_id):
+    """감지 내역 여러 건의 자동 분류를 **한 번의 조회**로 추정한다 (id -> category_id).
+
+    예전에는 건마다 suggest_category_id() 를 불러 2~3쿼리씩 더 나갔다(감지 30건이면 +60쿼리).
+    제목이 같은 후보를 한 번에 읽어 메모리에서 '제목+금액 일치 → 제목 일치' 순으로 고른다.
+    """
+    titles = {d.title for d in items if d.tx_type == '지출' and d.title}
+    if not titles:
+        return {}
+    now = clock.kst_now()
+    rows = db.session.query(Transaction.title, Transaction.amount, Transaction.category_id) \
+        .filter(Transaction.ledger_id == ledger_id,
+                Transaction.tx_type == '지출',
+                Transaction.title.in_(titles),
+                Transaction.category_id != uncat_id,
+                Transaction.datetime_val >= now - timedelta(days=_SUGGEST_DAYS),
+                Transaction.datetime_val <= now) \
+        .order_by(Transaction.datetime_val.desc(), Transaction.id.desc()).all()
+    by_title, by_title_amount = {}, {}
+    for title, amount, cat_id in rows:  # 최근 순이므로 먼저 만난 값이 그 제목의 최신 내역
+        by_title.setdefault(title, cat_id)
+        by_title_amount.setdefault((title, amount), cat_id)
+    return {d.id: by_title_amount.get((d.title, d.amount)) or by_title.get(d.title)
+            for d in items if d.tx_type == '지출' and d.title}
+
+
+def _categories_by_id(cat_ids):
+    if not cat_ids:
+        return {}
+    return {c.id: c for c in Category.query.filter(Category.id.in_(set(cat_ids))).all()}
 
 
 def detected_list(user, ledger):
     uncat_id = get_or_create_uncategorized(ledger.id)
     items = _valid_detected(user.id).order_by(DetectedTx.datetime_val.desc()).all()
-    return [_serialize_detected(d, _suggested_category(ledger.id, d, uncat_id)) for d in items]
+    hints = suggested_category_ids(ledger.id, items, uncat_id)
+    cats = _categories_by_id(hints.values())
+    return [_serialize_detected(d, cats.get(hints.get(d.id))) for d in items]
 
 
 @notifications_bp.route('/notifications')
@@ -107,7 +135,7 @@ def poll():
     after = parse_int(request.args.get('after'))
     if after is None or after < 0:  # 처음 켰을 때는 지난 알림을 한꺼번에 띄우지 않고 기준점만 잡는다
         return jsonify({'items': [], 'last_id': last})
-    since = datetime.now() - timedelta(days=1)
+    since = clock.kst_now() - timedelta(days=1)
     logs = PushLog.query.filter(PushLog.user_id == user_id, PushLog.id > after, PushLog.is_read.is_(False),
                                 PushLog.created_at >= since).order_by(PushLog.id.asc()).limit(20).all()
     return jsonify({'items': [{'id': l.id, 'title': l.title, 'body': l.body, 'url': l.url} for l in logs],
@@ -147,10 +175,10 @@ def api_detect():
     title = clean_text(data.get('title'), 200)
     text = clean_text(data.get('text'), MAX_RAW_LEN)
     posted_ms = parse_int(data.get('posted_at'))
-    now = datetime.now()
+    now = clock.kst_now()
     posted_at = now
     if posted_ms:
-        posted_at = datetime.fromtimestamp(posted_ms / 1000)
+        posted_at = clock.from_timestamp_ms(posted_ms)
         if posted_at > now + timedelta(minutes=5) or posted_at < now - timedelta(days=DETECTED_KEEP_DAYS):
             posted_at = now
 
@@ -220,12 +248,12 @@ def api_detected_register():
         return json_error('이미 처리됐거나 기간이 지난 내역이에요.', 404)
 
     uncat_id = get_or_create_uncategorized(ledger.id)
+    hints = suggested_category_ids(ledger.id, items, uncat_id)
     for d in items:
-        cat = _suggested_category(ledger.id, d, uncat_id)
         db.session.add(Transaction(
             ledger_id=ledger.id, user_id=user.id, transactor=user.nickname[:50], transactor_user_id=user.id,
             tx_type=d.tx_type, amount=d.amount, title=d.title or d.source_label[:MAX_TITLE_LEN],
-            memo='', datetime_val=d.datetime_val, category_id=cat.id if cat else uncat_id))
+            memo='', datetime_val=d.datetime_val, category_id=hints.get(d.id) or uncat_id))
         db.session.delete(d)
     db.session.commit()
 

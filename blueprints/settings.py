@@ -93,17 +93,35 @@ def update_ledger_name():
 @require_ledger
 def set_budget():
     ledger = g.ledger
-    ledger.monthly_budget = parse_amount(request.form.get('total_budget')) or 0
-
+    total = _budget_input(request.form.get('total_budget'))
     cats = {c.id: c for c in Category.query.filter_by(ledger_id=ledger.id).all()}
+    updates, invalid = {}, total is None
     for key, val in request.form.items():
         if key.startswith('cat_budget_'):
             cat = cats.get(parse_int(key[len('cat_budget_'):]))
             if cat and cat.name != UNCATEGORIZED:
-                cat.budget = parse_amount(val) or 0
+                value = _budget_input(val)
+                if value is None:
+                    invalid = True
+                else:
+                    updates[cat.id] = value
+    # 잘못 입력한 값으로 기존 예산을 조용히 0으로 지우지 않는다
+    if invalid:
+        return spa_redirect(url_for('settings.settings', saved='budget_invalid'))
 
+    ledger.monthly_budget = total
+    for cat_id, value in updates.items():
+        cats[cat_id].budget = value
     db.session.commit()
     return spa_redirect(url_for('settings.settings', saved='budget'))
+
+
+def _budget_input(raw):
+    """예산 입력: 빈 칸은 0(삭제), 숫자가 아니거나 범위를 넘으면 None(잘못된 입력)."""
+    s = (raw or '').replace(',', '').strip()
+    if not s:
+        return 0
+    return parse_amount(s)
 
 
 def _category_name_error(ledger_id, name, exclude_id=None):
