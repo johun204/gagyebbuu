@@ -1,3 +1,4 @@
+import csv
 import io
 import json
 from datetime import datetime
@@ -342,6 +343,65 @@ def test_csv_import_bad_encoding(make_ledger, client_for):
     res = c.post('/import', data={'csv_file': (io.BytesIO('일자'.encode('cp949')), 'a.csv'), 'ajax': '1'},
                  content_type='multipart/form-data')
     assert 'import_encoding' in res.get_json()['redirect']
+
+
+def _ai_prompt_text(html):
+    """내 정보·가계부 화면의 AI 분석 프롬프트 미리보기 본문."""
+    start = html.index('id="ai-prompt-text"')
+    start = html.index('>', start) + 1
+    return html[start:html.index('</pre>', start)]
+
+
+def test_mypage_offers_ai_analysis_prompt_copy(make_ledger, client_for):
+    """데이터 백업 카드: CSV 아래에 AI 분석 프롬프트 복사 버튼과 미리보기가 있다."""
+    _, (chulsoo, _), _ = make_ledger()
+    c = client_for(chulsoo)
+    html = c.get('/mypage').get_data(as_text=True)
+
+    # 버튼은 'CSV로 내보내기' 바로 아래, 누르면 복사 함수를 부른다
+    export_at = html.index('window.downloadCSV()')
+    copy_at = html.index('window.copyAIPrompt()')
+    assert export_at < copy_at
+    assert 'AI 분석 프롬프트 복사' in html
+    # 복사 전에 내용을 확인할 수 있는 접이식 미리보기
+    assert '프롬프트 미리보기' in html
+    assert '<details' in html[copy_at:] and 'id="ai-prompt-text"' in html
+    assert '<pre id="ai-prompt-text"' in html
+
+    # 미리보기 본문은 태그가 깨지지 않은 평문이다
+    prompt = _ai_prompt_text(html)
+    assert '<' not in prompt and '&lt;' not in prompt
+    assert len(prompt) > 800
+
+    # 화면 스크립트: 미리보기 본문을 클립보드에 넣고 안내 토스트를 띄운다 (폴백 포함)
+    js = c.get('/static/js/pages/mypage.js').get_data(as_text=True)
+    assert 'window.copyAIPrompt' in js
+    assert 'navigator.clipboard.writeText' in js
+    assert 'document.execCommand(\'copy\')' in js
+    assert "document.getElementById('ai-prompt-text')" in js
+    assert "window.showToast('AI 분석 프롬프트를 복사했어요. CSV 파일과 함께 붙여넣어 보세요!', 'success')" in js
+
+
+def test_ai_prompt_documents_real_csv_export_format(make_ledger, client_for):
+    """프롬프트의 구조 설명이 export_csv() 가 만드는 실제 열 순서와 같아야 한다
+    (내보내기 포맷이 바뀌면 프롬프트도 같이 고치도록 여기서 잡는다)."""
+    _, (chulsoo, _), _ = make_ledger()
+    c = client_for(chulsoo)
+    add_tx(c, title='구독', amount='9,900', date='2026-09-15')
+
+    rows = list(csv.reader(io.StringIO(c.get('/export').data.decode('utf-8-sig'))))
+    header = {r[0]: r for r in rows if r and r[0] in ('#LEDGER_META', '#CATEGORY_META', '#TX_META')}
+    prompt = _ai_prompt_text(c.get('/mypage').get_data(as_text=True))
+
+    assert ', '.join(header['#TX_META'][1:]) in prompt
+    assert ', '.join(header['#CATEGORY_META'][1:]) in prompt
+    for kind in ('#LEDGER_META', '#CATEGORY_ROW', '#TX_ROW'):
+        assert kind in prompt, kind
+    # 집계 규칙·분석 항목·출력 형식이 요구사항대로 들어갔는지
+    for phrase in ('exclude_budget=1', 'exclude_analysis=1', '월 예산', '저축률', '전월 대비',
+                   '자주 쓴 사용처 TOP 10', '고액 지출 TOP 10', '심야', '반복·구독성 지출',
+                   "'함께'", '변동비 3가지', '천 단위 콤마', '서론 없이'):
+        assert phrase in prompt, phrase
 
 
 # ---------------------------------------------------------------- 기타

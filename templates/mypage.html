@@ -79,7 +79,53 @@
 <div class="card">
     <div class="section-head"><h2>데이터 백업</h2></div>
     <p class="caption" style="margin-bottom: 12px;">모든 내역·분류·예산을 CSV 파일로 내보내거나 불러올 수 있어요.</p>
-    <button type="button" class="btn secondary" onclick="window.downloadCSV()" style="margin-bottom: 12px;">{{ icon('download', 18) }} CSV로 내보내기</button>
+    <button type="button" class="btn secondary" onclick="window.downloadCSV()" style="margin-bottom: 8px;">{{ icon('download', 18) }} CSV로 내보내기</button>
+    <button type="button" class="btn secondary" onclick="window.copyAIPrompt()" id="ai-prompt-copy" style="margin-bottom: 8px;">{{ icon('sparkle', 18) }} AI 분석 프롬프트 복사</button>
+    <p class="caption" style="margin-bottom: 6px;">내려받은 ledger.csv 파일과 함께 ChatGPT·Claude·Gemini에 붙여넣으면 월별 흐름·분류별 예산·소비 습관까지 상세히 분석해 줘요.</p>
+    <details class="prompt-box">
+        <summary>{{ icon('chevron-down', 14) }} 프롬프트 미리보기</summary>
+        <pre id="ai-prompt-text" class="prompt-preview">당신은 가계부 데이터 분석가입니다. 함께 받은 ledger.csv는 '가계쀼' 앱에서 내보낸 가계부 전체 내역이고, UTF-8(BOM) 인코딩의 쉼표 구분 CSV입니다. 아래 구조와 집계 규칙을 정확히 지켜 분석해 주세요.
+
+■ 파일 구조 (첫 칸에 행 종류를 나타내는 표지가 붙습니다)
+1) #LEDGER_META : 가계부 이름과 월 예산. 예) #LEDGER_META,우리집,1500000 → 가계부 이름 '우리집', 월 예산 1,500,000원 (0이면 예산 미설정)
+2) #CATEGORY_META : 분류 행의 열 이름표. name, is_default, budget, sort_order, color
+3) #CATEGORY_ROW : 분류 하나. name(분류명), is_default(1=앱 기본 분류, 0=직접 만든 분류), budget(이 분류의 월 예산), sort_order(정렬 순서), color(앱에서 쓰는 색상 HEX)
+4) #TX_META : 내역 행의 열 이름표. date, time, tx_type, transactor, category, title, memo, amount, exclude_analysis, nickname, exclude_budget
+5) #TX_ROW : 내역 하나. 열 순서는 위 #TX_META와 같습니다
+   - date : 날짜 YYYY-MM-DD
+   - time : 시각 HH:MM (24시간제)
+   - tx_type : '지출' 또는 '수입'
+   - transactor : 거래자. 사람 닉네임이거나 '함께'(공동 지출)
+   - category : 분류명 ('미분류' 포함)
+   - title : 사용처(어디에 썼는지)
+   - memo : 메모 (비어 있을 수 있음)
+   - amount : 금액. 원 단위 정수이고 부호는 없음. 지출·수입 구분은 tx_type으로만 판단
+   - exclude_analysis : 1이면 지출 분석에서 제외
+   - nickname : 그 내역을 기록한 사람
+   - exclude_budget : 1이면 예산·총액 집계에서 제외
+실제 데이터 행은 #TX_ROW·#CATEGORY_ROW이고, #LEDGER_META·#CATEGORY_META·#TX_META는 구조를 알려주는 행이니 지출·수입 건수로 세지 마세요. (예전 백업 파일은 표지 없이 값만 있을 수 있는데, 그때는 date, time, tx_type, transactor, category, title, memo, amount 순서입니다.)
+
+■ 집계 규칙 (반드시 지킬 것)
+- 총수입·총지출·예산 대비 계산과 사람별 분담 비율에서는 exclude_budget=1 인 행을 뺍니다.
+- 카테고리 비중·전월 대비·소비 패턴·자주 쓴 사용처 순위에서는 exclude_analysis=1 인 행을 뺍니다.
+- exclude_analysis=1 인 행은 따로 '분석 제외 내역'으로 건수와 합계만 간단히 알려 주세요.
+- transactor가 '함께'인 행은 공동 지출로 따로 모읍니다.
+- 예산 비교는 #LEDGER_META의 월 예산과 #CATEGORY_ROW의 분류별 예산을 기준으로 하고, 예산이 0인 항목은 '예산 미설정'으로 표시합니다.
+
+■ 분석 항목
+1) 월별 수입·지출·저축률 : 월별 표로 수입, 지출, 순저축(수입-지출), 저축률(순저축÷수입)을 보여 주세요. 이번 달은 월 예산 대비 사용률(예: 예산 1,500,000원 중 1,020,000원 사용, 68%), 남은 예산, 오늘까지 쓸 수 있는 하루 금액도 함께 계산해 주세요.
+2) 카테고리 분석 : 분류별 지출 금액과 비중(%)을 큰 순서로 표로 정리하고, 같은 표에 분류별 예산 초과 여부(초과액·초과율)와 전월 대비 증감(금액·%)을 넣어 주세요.
+3) 소비 패턴 : 자주 쓴 사용처 TOP 10(건수·합계), 고액 지출 TOP 10(날짜·사용처·금액), 평일과 주말 비중, 시간대별 습관(아침 05–11시, 점심·오후 11–17시, 저녁 17–22시, 심야 22–05시), 반복·구독성 지출(같은 사용처에 비슷한 금액이 3개월 이상 되풀이되는 것)을 찾아 주세요.
+4) 사람별 분담 : transactor별 지출 합계와 비율, '함께' 지출의 비율을 정리해 주세요. 기록한 사람(nickname)과 실제 거래자(transactor)가 다른 내역도 짚어 주세요.
+5) 맞춤형 절약·예산 개선 제안 : 지금 바로 줄일 수 있는 변동비 3가지를 근거(어떤 사용처에 얼마를 몇 번 썼는지)와 함께 제시하고, 각각의 월 절감 목표액과 3가지 합계를 숫자로 보여 주세요.
+
+■ 출력 형식
+- 한국어로, 인사나 서론 없이 바로 분석부터 시작하세요.
+- 금액은 천 단위 콤마와 '원'을 붙이세요 (예: 1,250,000원).
+- 표를 적극적으로 쓰고, 표 아래에는 핵심만 짧은 불릿으로 정리하세요.
+- 어떤 행을 몇 건 기준으로 계산했는지 한 줄로 밝혀 주세요 (예: 분석 대상 142건, 예산 제외 3건, 분석 제외 5건).
+- 데이터가 없는 항목은 '해당 없음'으로 적고, 추정한 값은 '추정'이라고 표시하세요.</pre>
+    </details>
     <form action="/import" method="POST" enctype="multipart/form-data" onsubmit="if(!confirm('CSV 파일의 내역을 불러올까요?')) { event.preventDefault(); return false; }">
         <input type="file" name="csv_file" accept=".csv" class="input-field" style="margin-bottom: 8px; font-size: 14px;" required aria-label="CSV 파일">
         <p class="caption" style="margin-bottom: 10px;">이미 있는 내역과 날짜·시간·내용·금액·사람이 모두 같은 줄은 중복으로 보고 건너뛰어요.</p>

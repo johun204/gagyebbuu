@@ -393,6 +393,14 @@ table.data th { color: var(--text-3); font-weight: 600; font-size: 11.5px; }
 .det-row details { margin-top: 5px; font-size: 12px; color: var(--text-3); }
 .det-row details summary { cursor: pointer; }
 .det-row details pre { white-space: pre-wrap; font-family: inherit; background: var(--surface-2); padding: 8px 10px; border-radius: 8px; margin-top: 4px; }
+
+/* 내 정보·가계부 > 데이터 백업: AI 분석 프롬프트 미리보기 */
+.prompt-box { margin: 2px 0 14px; }
+.prompt-box summary { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; font-size: 12.5px; font-weight: 600; color: var(--text-3); padding: 2px 0; }
+.prompt-box summary::-webkit-details-marker { display: none; }
+.prompt-box summary .icon { transition: transform .18s ease; }
+.prompt-box[open] summary .icon { transform: rotate(180deg); }
+.prompt-preview { white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 12.5px; line-height: 1.6; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 6px 0 0; max-height: 320px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .det-bar { position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 10px); display: flex; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--line); padding: 9px 10px; border-radius: var(--r-lg); box-shadow: 0 6px 20px rgba(17, 24, 39, .10); margin-top: 8px; }
 .log-row { display: flex; gap: 10px; padding: 12px 0; text-decoration: none; color: inherit; }
 .log-row + .log-row { border-top: 1px solid var(--line); }

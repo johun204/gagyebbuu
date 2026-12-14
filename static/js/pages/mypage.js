@@ -58,6 +58,48 @@ window.GB.registerPage('mypage', function (cfg) {
         catch (e) { el.select(); el.setSelectionRange(0, 99999); document.execCommand('copy'); }
         window.showToast(message, 'success');
     };
+    // 긴 글(프롬프트)을 클립보드에 넣는다. 클립보드 API 가 막힌 브라우저(앱 내 웹뷰·구형)는 임시 입력칸으로 복사한다.
+    async function copyLongText(text) {
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(text);
+                return true;
+            }
+        } catch (e) { /* 아래 폴백으로 */ }
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.top = '-1000px';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            ta.setSelectionRange(0, text.length);
+            const ok = document.execCommand('copy');
+            ta.remove();
+            return ok;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    // 데이터 백업 카드: CSV 와 함께 AI 에 붙여넣을 분석 프롬프트를 복사한다 (미리보기 본문을 그대로 복사)
+    window.copyAIPrompt = async function() {
+        const el = document.getElementById('ai-prompt-text');
+        const text = el ? el.textContent.trim() : '';
+        if (!text) {
+            window.showToast('프롬프트를 불러오지 못했어요. 새로고침 후 다시 시도해주세요.', 'error');
+            return false;
+        }
+        if (await copyLongText(text)) {
+            window.showToast('AI 분석 프롬프트를 복사했어요. CSV 파일과 함께 붙여넣어 보세요!', 'success');
+            return true;
+        }
+        window.showToast('복사하지 못했어요. 미리보기를 길게 눌러 직접 복사해 주세요.', 'error');
+        return false;
+    };
+
     window.shareInvite = async function() {
         const url = document.getElementById('invite-link').value;
         if (navigator.share) {
