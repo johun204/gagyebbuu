@@ -5,7 +5,7 @@ from flask import Blueprint, render_template, request, jsonify, g
 import clock
 from models import db, Category, Transaction, PushLog, DetectedTx
 from helpers import (require_ledger, json_error, clean_text, get_or_create_uncategorized, parse_int,
-                     TX_TYPES, MAX_TITLE_LEN, MAX_AMOUNT)
+                     TX_TYPES, MAX_TITLE_LEN, MAX_AMOUNT, tx_url)
 from txparse import parse_notification, MAX_RAW_LEN
 from blueprints.push import notify_partner
 import suggest
@@ -239,13 +239,21 @@ def api_detected_register():
 
     uncat_id = get_or_create_uncategorized(ledger.id)
     hints = suggested_category_ids(ledger.id, items, uncat_id)
+    added = []
     for d in items:
-        db.session.add(Transaction(
+        tx = Transaction(
             ledger_id=ledger.id, user_id=user.id, transactor=user.nickname[:50], transactor_user_id=user.id,
             tx_type=d.tx_type, amount=d.amount, title=d.title or d.source_label[:MAX_TITLE_LEN],
-            memo='', datetime_val=d.datetime_val, category_id=hints.get(d.id) or uncat_id))
+            memo='', datetime_val=d.datetime_val, category_id=hints.get(d.id) or uncat_id)
+        db.session.add(tx)
+        added.append(tx)
         db.session.delete(d)
     db.session.commit()
 
-    notify_partner(ledger.id, user.id, '가계쀼', f"{user.nickname}님이 내역 {len(items)}건을 등록했어요")
+    # 상대방에게는 건수만이 아니라 어떤 내역을 등록했는지도 함께 알린다 (제목 3건까지)
+    titles = [tx.title or '내용 없음' for tx in added]
+    shown = ', '.join(titles[:3]) + (f' 외 {len(titles) - 3}건' if len(titles) > 3 else '')
+    notify_partner(ledger.id, user.id, '가계쀼',
+                   f"{user.nickname}님이 내역 {len(items)}건을 등록했어요 · {shown}",
+                   url=tx_url(added[-1]))
     return jsonify({'success': True, 'registered': len(items)})

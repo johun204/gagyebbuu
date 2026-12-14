@@ -173,8 +173,32 @@ window.GB.registerPage('transactions', function (cfg) {
     const txSkeleton = rows => `<div class="sk-head">${window.sk.line(10, '96px', 0)}</div>` +
         `<div class="day-group list">${window.sk.rows(rows || 5)}</div>`;
 
+    /* ===== 알림에서 특정 내역을 눌러 들어온 경우 (?tx=ID) =====
+       예전에는 등록 알림을 눌러도 홈으로만 가서 "무엇이 등록됐는지" 볼 수 없었다.
+       이제는 그 내역이 있는 달의 목록으로 들어와 그 줄까지 내려가 잠깐 강조한다.
+       목록은 20건씩이므로 뒤에 있으면 몇 페이지 더 받아 본다. 못 찾으면 조용히 넘어간다. */
+    const focusTxId = parseInt(new URLSearchParams(location.search).get('tx'), 10);
+    async function focusTxById(id) {
+        const find = () => document.querySelector(`#tx-results .list-row[data-id="${id}"]`);
+        let el = find(), pages = 1;
+        while (!el && window.searchState.hasNext && pages < 5) {
+            await window.loadMoreResults(false);
+            pages++;
+            el = find();
+        }
+        if (!el) return;
+        autoScrollDone = true;                       // 이번 진입에서는 오늘 자동 스크롤을 하지 않는다
+        const clean = `/transactions?year=${window.txYear}&month=${window.txMonth}`;
+        window.history.replaceState(window.history.state, '', clean);
+        window.localStorage.setItem('gb_last_page', clean);   // 새로고침해도 강조·스크롤이 반복되지 않게
+        setTimeout(() => {
+            window.scrollTo({ top: scrollTopFor(el), behavior: 'smooth' });
+            el.classList.add('hl');
+        }, 80);
+    }
+
     window.txItemHtml = function(tx) {
-        return `<button type="button" class="list-row" onclick="window.openTxSheet({tx: window.txDataStore[${tx.id}]})">
+        return `<button type="button" class="list-row" data-id="${tx.id}" onclick="window.openTxSheet({tx: window.txDataStore[${tx.id}]})">
             <span class="avatar" style="background:${window.safeColor(tx.category_color)}">${esc((tx.category || '?').slice(0, 1))}</span>
             <div class="grow">
                 <div class="title">${esc(tx.title || tx.category)}</div>
@@ -319,5 +343,5 @@ window.GB.registerPage('transactions', function (cfg) {
     updatePeriodText();
     // 진입 후 첫 조회가 끝난 뒤에만 오늘 날짜로 자동 스크롤 (이후 필터·더보기·수정 때는 하지 않는다)
     quietLoad = true;   // 첫 진입도 목록 스켈레톤으로 (상단 '불러오는 중' 알약 없이)
-    window.loadMoreResults(true).then(autoScrollToToday);
+    window.loadMoreResults(true).then(focusTxId ? () => focusTxById(focusTxId) : autoScrollToToday);
 });

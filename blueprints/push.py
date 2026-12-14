@@ -47,9 +47,14 @@ def _send_all(subs, payload):
     return {sub.id: status for sub, status in zip(subs, results)}
 
 
-def notify_partner(ledger_id, actor_user_id, title, body):
+def notify_partner(ledger_id, actor_user_id, title, body, url='/home'):
     """상대방에게 웹 푸시를 보내고 알림 목록(PushLog)에 남긴다. 거래 저장(commit) 이후에 호출되며,
-    여기서 어떤 오류가 나도 원래 요청은 성공으로 끝나야 하므로 예외를 밖으로 내보내지 않는다."""
+    여기서 어떤 오류가 나도 원래 요청은 성공으로 끝나야 하므로 예외를 밖으로 내보내지 않는다.
+
+    url 은 알림을 눌렀을 때 열릴 주소다. 등록·수정 알림은 그 내역(/transactions?...&tx=ID)으로,
+    삭제 알림은 그 달의 내역으로 보내 '무엇이 등록됐는지' 바로 확인할 수 있게 한다.
+    """
+    url = url if isinstance(url, str) and url.startswith('/') else '/home'
     try:
         partner_ids = [u.id for u in User.query.filter(
             User.ledger_id == ledger_id, User.id != actor_user_id
@@ -57,13 +62,13 @@ def notify_partner(ledger_id, actor_user_id, title, body):
         if not partner_ids:
             return
         for pid in partner_ids:
-            db.session.add(PushLog(user_id=pid, title=title[:100], body=body[:255], url='/home'))
+            db.session.add(PushLog(user_id=pid, title=title[:100], body=body[:255], url=url[:255]))
         db.session.commit()
         if not config.VAPID_PRIVATE_KEY:
             return
 
         subs = PushSubscription.query.filter(PushSubscription.user_id.in_(partner_ids)).all()
-        payload = json.dumps({'title': title, 'body': body, 'url': '/home'})
+        payload = json.dumps({'title': title, 'body': body, 'url': url})
         statuses = _send_all(subs, payload)
 
         expired = [sub for sub in subs if statuses.get(sub.id) in (404, 410)]

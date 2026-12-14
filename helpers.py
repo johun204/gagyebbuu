@@ -133,6 +133,15 @@ def month_range(year, month):
     return clock.month_range(year, month)
 
 
+def tx_url(tx):
+    """알림에서 그 내역을 바로 열 수 있는 주소.
+    내역 화면은 한 달씩 보여주므로 그 내역이 있는 달을 함께 지정하고,
+    tx 파라미터로 들어오면 화면이 그 줄까지 스크롤해 잠깐 강조한다(transactions.js).
+    """
+    d = tx.datetime_val
+    return f'/transactions?year={d.year}&month={d.month}&tx={tx.id}'
+
+
 def get_or_create_uncategorized(ledger_id):
     """가계부의 '미분류' 분류 id. 동시에 두 요청이 처음 만들려 해도 하나만 남긴다."""
     cat = Category.query.filter_by(ledger_id=ledger_id, name=UNCATEGORIZED).first()

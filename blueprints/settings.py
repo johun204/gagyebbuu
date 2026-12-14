@@ -9,6 +9,7 @@ from helpers import (spa_redirect, COLOR_PALETTE, norm_color, pick_random_color,
                      parse_amount, parse_int, parse_datetime, resolve_transactor, get_or_create_uncategorized,
                      TX_TYPES, TOGETHER, UNCATEGORIZED, MAX_NICKNAME_LEN, MAX_LEDGER_NAME_LEN,
                      MAX_CATEGORY_NAME_LEN, MAX_TITLE_LEN, MAX_MEMO_LEN)
+from blueprints.push import notify_partner
 
 settings_bp = Blueprint('settings', __name__)
 
@@ -370,6 +371,12 @@ def import_csv():
     except Exception:
         db.session.rollback()
         return spa_redirect(url_for('settings.mypage', msg='import_failed'))
+
+    # 가져오기도 내역을 등록한 일이므로 상대방에게 알린다 (건수만 알리면 충분하다)
+    if counts['added']:
+        notify_partner(ledger.id, user.id, '가계쀼',
+                       f"{user.nickname}님이 내역 {counts['added']}건을 가져왔어요",
+                       url='/transactions')
 
     return spa_redirect(url_for('settings.mypage', msg='imported', imported=counts['added'],
                                 skipped_dup=counts['dup'], skipped_bad=counts['bad']))

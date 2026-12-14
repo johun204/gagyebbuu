@@ -61,6 +61,10 @@ window.GB.registerPage('notifications', function (cfg) {
 
     function renderLogs() {
         const logs = window.ntLogs;
+        // 상대방이 등록·수정·삭제한 새 알림이 몇 건인지 탭에 표시한다 (종 배지를 보고 들어왔을 때 어디를 봐야 하는지 보이게)
+        const unread = logs.filter(l => !l.is_read).length;
+        const cnt = $('log-count');
+        if (cnt) { cnt.textContent = unread; cnt.style.display = unread ? '' : 'none'; }
         $('log-list').innerHTML = logs.length ? logs.map(l => `
             <a class="log-row ${l.is_read ? 'read' : ''}" href="${esc(l.url)}">
                 <span class="dot"></span>
@@ -120,7 +124,17 @@ window.GB.registerPage('notifications', function (cfg) {
 
     const params = new URLSearchParams(location.search);
     const openId = parseInt(params.get('detected'), 10);
-    window.ntShowTab(params.get('tab') === 'logs' ? 'logs' : (openId || window.ntDetected.length || !window.ntLogs.length ? 'detected' : 'logs'));
+    const hasUnreadLog = window.ntLogs.some(l => !l.is_read);
+    const tabParam = params.get('tab');
+    // 종 배지를 보고 들어왔을 때는 새 알림(상대방의 등록·수정·삭제)이 있는 '알림 목록'부터 보여준다.
+    //  감지 대기 내역은 쌓여 있는 것이지 방금 온 알림이 아니므로 뒤로 밀어 둔다.
+    let tab;
+    if (openId) tab = 'detected';
+    else if (tabParam === 'logs' || tabParam === 'detected') tab = tabParam;
+    else if (hasUnreadLog) tab = 'logs';
+    else if (window.ntDetected.length) tab = 'detected';
+    else tab = 'logs';
+    window.ntShowTab(tab);
     if (openId) {
         window.history.replaceState(window.history.state, '', '/notifications');
         const d = window.ntDetected.find(x => x.id === openId);
@@ -128,6 +142,7 @@ window.GB.registerPage('notifications', function (cfg) {
         else window.showToast('이미 처리됐거나 보관 기간이 지난 내역이에요.', 'error');
     }
 
-    // 목록을 열었으면 모두 읽음 처리 (화면의 강조 표시는 이번에는 그대로 둔다)
-    if (window.ntLogs.some(l => !l.is_read)) fetch('/api/notifications/read_all', { method: 'POST' }).catch(() => {});
+    // 목록을 열었으면 모두 읽음 처리 (화면의 강조 표시와 탭의 새 알림 수는 이번에는 그대로 둔다 —
+    //  방금 온 알림이 몇 건이었는지 보이게. 다음에 이 화면을 열면 서버가 읽은 상태로 내려 준다)
+    if (hasUnreadLog) fetch('/api/notifications/read_all', { method: 'POST' }).catch(() => {});
 });

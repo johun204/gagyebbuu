@@ -9,7 +9,7 @@ from models import db, User, Category, Transaction, DetectedTx
 from helpers import (spa_redirect, get_or_create_uncategorized, month_range, require_ledger, json_error,
                      parse_amount, parse_int, parse_datetime, parse_year_month, clean_text, safe_next_url,
                      resolve_transactor, TransactorInfo, serialize_tx, norm_color, TX_TYPES, UNCATEGORIZED,
-                     TOGETHER, MAX_TITLE_LEN, MAX_MEMO_LEN, MAX_NICKNAME_LEN)
+                     TOGETHER, MAX_TITLE_LEN, MAX_MEMO_LEN, MAX_NICKNAME_LEN, tx_url)
 from blueprints.push import notify_partner
 import suggest
 
@@ -344,7 +344,8 @@ def add_transaction():
     db.session.commit()
 
     notify_partner(ledger.id, user.id, '가계쀼',
-                   f"{transactor}님이 '{new_tx.title}' {new_tx.amount:,}원을 등록했어요")
+                   f"{transactor}님이 '{new_tx.title}' {new_tx.amount:,}원을 등록했어요",
+                   url=tx_url(new_tx))
 
     if request.form.get('ajax') == '1':
         cat = db.session.get(Category, cat_id)
@@ -384,7 +385,8 @@ def edit_transaction(tx_id):
         db.session.commit()
 
         notify_partner(ledger.id, user.id, '가계쀼',
-                       f"{tx.transactor}님이 '{tx.title}' 내역을 수정했어요")
+                       f"{tx.transactor}님이 '{tx.title}' 내역을 수정했어요",
+                       url=tx_url(tx))
 
         if request.form.get('ajax') == '1':
             return jsonify({'success': True})
@@ -406,10 +408,13 @@ def delete_transaction(tx_id):
     tx = Transaction.query.filter_by(id=tx_id, ledger_id=ledger.id).first()
     if tx:
         transactor, title = tx.transactor, tx.title
+        when = tx.datetime_val
         db.session.delete(tx)
         db.session.commit()
+        # 지워진 내역이 있던 달의 내역 화면으로 보낸다 (그 줄 자체는 이제 없다)
         notify_partner(ledger.id, user.id, '가계쀼',
-                       f"{transactor}님이 '{title}' 내역을 삭제했어요")
+                       f"{transactor}님이 '{title}' 내역을 삭제했어요",
+                       url=f'/transactions?year={when.year}&month={when.month}')
 
     if request.form.get('ajax') == '1' or request.headers.get('Accept') == 'application/json':
         return jsonify({'success': True})

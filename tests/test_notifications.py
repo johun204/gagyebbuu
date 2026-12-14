@@ -87,8 +87,10 @@ def test_bulk_register_uses_suggested_category(make_ledger, client_for):
     txs = {t.title: t for t in Transaction.query.all()}
     assert txs['스타벅스'].category_id == cats['카페'].id and txs['스타벅스'].transactor_user_id == chulsoo.id
     assert txs['홍길동'].tx_type == '수입' and txs['홍길동'].amount == 50000
-    # 상대방에게 알림 기록
-    assert PushLog.query.filter_by(user_id=younghee.id).one().body.endswith('2건을 등록했어요')
+    # 상대방에게 알림 기록 — 건수와 함께 무엇을 등록했는지도 알린다
+    log = PushLog.query.filter_by(user_id=younghee.id).one()
+    assert '2건을 등록했어요' in log.body and '스타벅스' in log.body and '홍길동' in log.body
+    assert log.url.startswith('/transactions?year=') and 'tx=' in log.url
     assert c.post('/api/detected/register', json={'ids': [a]}).status_code == 404
 
 
