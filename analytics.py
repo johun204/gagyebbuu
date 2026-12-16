@@ -16,18 +16,20 @@ from sqlalchemy.orm import joinedload
 from models import Category, Transaction
 from helpers import (month_range, norm_color, serialize_tx, TransactorInfo,
                      UNCATEGORIZED, TOGETHER, FALLBACK_COLOR)
+import timeslot
 from suggest import core_name
 
 EXPENSE, INCOME = '지출', '수입'
 WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일']
 TOP_CATEGORIES = 5          # 홈 카테고리 목록 개수 (나머지는 '기타'로 묶음)
 TREND_MONTHS = 6
-# 시간대 구간 (계획서 기준): 아침 05~11시, 점심/오후 11~17시, 저녁 17~22시, 심야 22~05시
+# 시간대 구간: 아침 05~11시, 점심/오후 11~17시, 저녁 17~22시, 심야 22~05시
+# 경계는 등록 화면의 아침·점심·저녁·밤 버튼과 같아야 하므로 timeslot.py 한 곳에서 가져온다.
+# 분석 화면에서는 구간이 시간대보다 넓다는 것을 드러내는 표기(점심·오후, 심야)를 쓴다.
+ANALYSIS_LABELS = {'afternoon': '점심·오후', 'night': '심야'}
 TIME_BUCKETS = [
-    {'key': 'morning', 'label': '아침', 'range': '05–11시'},
-    {'key': 'afternoon', 'label': '점심·오후', 'range': '11–17시'},
-    {'key': 'evening', 'label': '저녁', 'range': '17–22시'},
-    {'key': 'night', 'label': '심야', 'range': '22–05시'},
+    {'key': s['key'], 'label': ANALYSIS_LABELS.get(s['key'], s['label']), 'range': s['range']}
+    for s in timeslot.SLOTS
 ]
 RECUR_MONTHS = 3            # 반복/단골 지출을 찾는 최근 개월 수
 
@@ -288,13 +290,8 @@ def weekday_weekend(txs, y, m, elapsed):
 
 
 def _bucket(hour):
-    if 5 <= hour < 11:
-        return 'morning'
-    if 11 <= hour < 17:
-        return 'afternoon'
-    if 17 <= hour < 22:
-        return 'evening'
-    return 'night'
+    """그 시가 속한 시간대 구간 키 (경계는 timeslot.py)."""
+    return timeslot.slot_key(hour)
 
 
 def time_of_day(txs, prev_txs=None):

@@ -77,8 +77,11 @@ def test_add_transaction_validation(make_ledger, client_for):
     assert add_tx(c, date='2026-02-30').status_code == 400
     assert add_tx(c, date='').status_code == 400
     assert Transaction.query.count() == 0
-    # 시간이 비어 있으면 현재 시각으로 저장 (예전엔 500)
-    assert add_tx(c, time='').status_code == 200
+    # 시간대(아침·점심·저녁·밤)는 필수다: 시각도 시간대도 없으면 받지 않는다
+    assert add_tx(c, time='').status_code == 400
+    # 시간대만 오면 그 구간의 대표 시각으로 저장한다
+    assert add_tx(c, time='', slot='저녁').status_code == 200
+    assert Transaction.query.one().datetime_val.hour == 18
 
 
 def test_large_amount_and_long_text_are_stored(make_ledger, client_for):

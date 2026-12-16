@@ -58,14 +58,25 @@
 
         <div class="field">
             <span class="field-label">날짜</span>
-            <div class="row-2">
-                <input type="date" name="date" id="txf-date" class="input-field" required>
-                <input type="time" name="time" id="txf-time" class="input-field" style="flex: 0 0 148px;" aria-label="시간">
-            </div>
+            <input type="date" name="date" id="txf-date" class="input-field" required>
             <div class="chips" style="margin-top: 8px;">
                 <button type="button" class="chip" onclick="window.txSheetSetDay(0)">오늘</button>
                 <button type="button" class="chip" onclick="window.txSheetSetDay(-1)">어제</button>
             </div>
+        </div>
+
+        <div class="field">
+            <span class="field-label">시간대 <small class="muted" style="font-weight: 500;">필수</small></span>
+            {#- 시각을 직접 고르지 않고 네 구간 중 하나를 고른다. 저장은 지금처럼 시각으로 하고,
+                고른 구간의 대표 시각(09:00/12:00/18:00/22:00)이 time 으로 함께 넘어간다. -#}
+            <div class="slot-seg" id="txf-slot" role="radiogroup" aria-label="시간대">
+                {% for slot in tx_slots %}
+                <button type="button" role="radio" aria-checked="false" data-slot="{{ slot.label }}"
+                        data-time="{{ slot.time }}" onclick="window.txSheetSetSlot(this.dataset.slot)">{{ slot.label }}</button>
+                {% endfor %}
+            </div>
+            <input type="hidden" name="slot" id="txf-slot-value" value="">
+            <input type="hidden" name="time" id="txf-time" value="">
         </div>
 
         <details id="txf-more">

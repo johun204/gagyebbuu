@@ -64,7 +64,7 @@ def test_register_from_sheet_consumes_detection(make_ledger, client_for):
     # 상대방이 남의 감지 내역 id 를 보내도 지워지지 않는다
     did2 = detect(c, text=CARD.replace('12,000', '9,000')).get_json()['id']
     client_for(younghee).post('/transaction', data={'tx_type': '지출', 'amount': '1', 'date': '2026-11-06',
-                                                   'detected_id': str(did2), 'ajax': '1'})
+                                                   'slot': '점심', 'detected_id': str(did2), 'ajax': '1'})
     assert db.session.get(DetectedTx, did2) is not None
 
 
@@ -116,7 +116,8 @@ def test_delete_and_expiry(make_ledger, client_for):
 def test_partner_actions_logged_and_read_all(make_ledger, client_for):
     _, (chulsoo, younghee), _ = make_ledger()
     c = client_for(chulsoo)
-    c.post('/transaction', data={'tx_type': '지출', 'amount': '3,000', 'title': '커피', 'date': '2026-11-06', 'ajax': '1'})
+    c.post('/transaction', data={'tx_type': '지출', 'amount': '3,000', 'title': '커피', 'date': '2026-11-06',
+                                 'slot': '점심', 'ajax': '1'})
     log = PushLog.query.filter_by(user_id=younghee.id).one()
     assert '커피' in log.body and not log.is_read
     y = client_for(younghee)
@@ -149,7 +150,7 @@ def test_poll_for_app_notifications(make_ledger, client_for):
     first = y.get('/api/notifications/poll').get_json()
     assert first['items'] == []
     client_for(chulsoo).post('/transaction', data={'tx_type': '지출', 'amount': '3,000', 'title': '커피',
-                                                  'date': '2026-11-06', 'ajax': '1'})
+                                                  'date': '2026-11-06', 'slot': '점심', 'ajax': '1'})
     res = y.get(f"/api/notifications/poll?after={first['last_id']}").get_json()
     assert len(res['items']) == 1 and '커피' in res['items'][0]['body']
     assert y.get(f"/api/notifications/poll?after={res['last_id']}").get_json()['items'] == []

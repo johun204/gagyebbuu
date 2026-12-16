@@ -5,6 +5,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import joinedload
 
 import clock
+import timeslot
 from models import db, User, Category, Transaction, DetectedTx
 from helpers import (spa_redirect, get_or_create_uncategorized, month_range, require_ledger, json_error,
                      parse_amount, parse_int, parse_datetime, parse_year_month, clean_text, safe_next_url,
@@ -73,6 +74,31 @@ def _escape_like(s):
     return s.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
 
 
+def _read_when():
+    """날짜 + 시간대(아침/점심/저녁/밤) -> 저장할 시각. (datetime, 오류 메시지) 를 돌려준다.
+
+    화면은 정확한 시각 대신 네 구간 중 하나를 필수로 고른다. DB 구조는 그대로 두고 시각으로 저장한다.
+      - 구간과 함께 그 구간 안의 시각이 오면 그 시각을 쓴다 (수정할 때 저장돼 있던 시각을 지킨다)
+      - 구간만 오면 그 구간의 대표 시각 (아침 09:00 · 점심 12:00 · 저녁 18:00 · 밤 22:00)
+      - 구간 없이 시각만 오면 예전처럼 그 시각 (예전 화면·스크립트 호환)
+    둘 다 없으면 시간대를 고르지 않은 것이므로 받지 않는다.
+    """
+    raw_time = (request.form.get('time') or '').strip()
+    slot = timeslot.normalize(request.form.get('slot'))
+    if 'slot' in request.form and not slot:
+        return None, '시간대를 선택해주세요. (아침·점심·저녁·밤)'
+    if not slot and not raw_time:
+        return None, '시간대를 선택해주세요. (아침·점심·저녁·밤)'
+
+    date_str = request.form.get('date')
+    dt = parse_datetime(date_str, raw_time) if raw_time else None
+    if slot and not timeslot.in_slot(dt, slot):
+        dt = parse_datetime(date_str, timeslot.canonical_time(slot))
+    if dt is None:
+        return None, '날짜/시간을 올바르게 입력해주세요.'
+    return dt, None
+
+
 def _read_tx_form():
     """등록/수정 폼 공통 검증. (값 dict, 오류 메시지) 를 돌려준다."""
     tx_type = request.form.get('tx_type')
@@ -81,9 +107,9 @@ def _read_tx_form():
     amount = parse_amount(request.form.get('amount'))
     if amount is None or amount <= 0:  # 0원은 가계부에 남길 의미가 없고, 예산·통계를 왜곡한다
         return None, '금액을 올바르게 입력해주세요.'
-    dt = parse_datetime(request.form.get('date'), request.form.get('time'))
-    if dt is None:
-        return None, '날짜/시간을 올바르게 입력해주세요.'
+    dt, err = _read_when()
+    if err:
+        return None, err
     return {
         'tx_type': tx_type,
         'amount': amount,

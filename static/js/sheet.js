@@ -21,6 +21,37 @@
     const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
+    // ---------------- 시간대 (아침·점심·저녁·밤) ----------------
+    // 저장은 지금처럼 시각으로 하고, 화면에서만 네 구간 중 하나를 필수로 고른다.
+    // 경계는 서버(timeslot.py)와 같다: 아침 05–11시, 점심 11–17시, 저녁 17–22시, 밤 22–05시.
+    // 수정·감지 내역을 열 때의 원래 시각. 그 구간을 그대로 두면 저장돼 있던 시각을 지킨다.
+    let slotSeedTime = '';
+
+    function slotForTime(hhmm) {
+        const h = parseInt(String(hhmm || '').split(':')[0], 10);
+        if (isNaN(h)) return null;
+        if (h >= 5 && h < 11) return '아침';
+        if (h >= 11 && h < 17) return '점심';
+        if (h >= 17 && h < 22) return '저녁';
+        return '밤';
+    }
+
+    window.txSheetSetSlot = function (label) {
+        const group = $('txf-slot');
+        if (!group || !label) return;
+        $('txf-slot-value').value = label;
+        const btn = group.querySelector('[data-slot="' + label + '"]');
+        const keep = slotSeedTime && slotForTime(slotSeedTime) === label;
+        $('txf-time').value = keep ? slotSeedTime : (btn ? btn.dataset.time : '');
+        group.querySelectorAll('button').forEach(function (b) {
+            const on = b.dataset.slot === label;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-checked', on ? 'true' : 'false');
+        });
+        // 고른 시각이 바뀌면 분류 추천도 다시 (같은 가게라도 점심과 밤을 구분한다)
+        if (window.txSheetSuggest) window.txSheetSuggest.refresh();
+    };
+
     window.txSheetSetType = function(type) {
         $('txf-type').value = type;
         $('txf-type-expense').classList.toggle('active', type === '지출');
@@ -50,6 +81,8 @@
         $('tx-sheet-title').textContent = tx ? '내역 수정' : '내역 추가';
         form.action = tx ? `/transaction/${tx.id}/edit` : '/transaction';
         $('txf-delete').style.display = tx ? '' : 'none';
+        // 앞서 열었던 화면의 제목 자동완성이 남아 있으면 지금 금액과 다른 목록이 떠 보인다
+        if (window.txSheetSuggest) window.txSheetSuggest.hideTitleAC();
 
         const now = new Date();
         const defDate = opts.date || (typeof window.txSheetDefaultDate === 'function' && window.txSheetDefaultDate()) || ymd(now);
@@ -59,7 +92,9 @@
         window.syncTransactorGroup($('txf-who'), tx ? (tx.transactor_value || tx.transactor) : ME);
         $('txf-title').value = src ? (src.title || '') : '';
         $('txf-date').value = src ? src.date : defDate;
-        $('txf-time').value = src ? src.time : hm(now);
+        // 지금 시각(또는 그 내역의 시각)이 속한 구간을 미리 골라 둔다. 그래도 서버는 구간 없이는 받지 않는다.
+        slotSeedTime = src && src.time ? src.time : '';
+        window.txSheetSetSlot(slotForTime(slotSeedTime || hm(now)) || '밤');
         $('txf-memo').value = tx ? (tx.memo || '') : '';
         $('txf-exclude-budget').checked = !!(tx && tx.exclude_budget);
         $('txf-exclude-analysis').checked = !!(tx && tx.exclude_analysis);
@@ -107,6 +142,10 @@
         e.preventDefault();
         const btn = $('txf-submit');
         if (btn.disabled) return;
+        if (!$('txf-slot-value').value) {   // 필수: 네 구간 중 하나를 고르지 않으면 보내지 않는다
+            window.showToast('시간대를 선택해주세요.', 'error');
+            return;
+        }
         btn.disabled = true;
         const isAdd = !window.txSheetEditingId;
         const fd = new FormData(e.target); fd.append('ajax', '1');
