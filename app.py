@@ -70,6 +70,17 @@ def _static_asset_version():
 # 템플릿에서는 {{ asset_v }} 로 쓴다 (static/js/router.js 등이 캐시에 남아도 버전이 어긋나지 않게)
 ASSET_VER = _static_asset_version()
 
+# 링크 미리보기(OG·Twitter) 카드 이미지 — 1200x630 PNG.
+# 주소는 항상 운영 도메인으로 고정한다. 미리보기 봇이 배포 미리보기 주소나 localhost 로
+# 열린 페이지에서도 이미지를 받아 갈 수 있어야 하고, 이미지를 바꾸면 ?v= 해시가 달라져
+# 카카오톡·X 등에 남은 옛 썸네일 캐시를 피할 수 있다.
+OG_IMAGE_PATH = Path(app.static_folder) / 'og-image.png'
+try:
+    OG_IMAGE_VER = hashlib.sha256(OG_IMAGE_PATH.read_bytes()).hexdigest()[:8]
+except OSError:
+    OG_IMAGE_VER = '1'
+OG_IMAGE_URL = f'https://gagyebbuu.vercel.app/static/og-image.png?v={OG_IMAGE_VER}'
+
 # 스키마는 모델/마이그레이션으로 관리한다. 예전에는 import 시점에 db.create_all() 을 불러서
 # 운영 DB에 테이블 확인 질의가 콜드스타트마다 나가고 DB가 잠깐 흔들리면 모든 요청이 죽었다.
 # 이제는 로컬 sqlite 개발에서만 만든다 (운영 스키마는 migrate.py / Alembic).
@@ -129,7 +140,7 @@ def inject_user():
             pass
     # 내역 등록 시트의 시간대 버튼(아침·점심·저녁): 라벨과 대표 시각은 timeslot.py 한 곳에서 온다
     return dict(current_user_id=user_id, has_ledger=has_ledger, notif_badge=badge, asset_v=ASSET_VER,
-                tx_slots=timeslot.SLOTS)
+                og_image_url=OG_IMAGE_URL, tx_slots=timeslot.SLOTS)
 
 
 @app.after_request

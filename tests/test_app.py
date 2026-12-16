@@ -435,6 +435,53 @@ def test_asset_version_is_short_content_hash(app):
     import app as app_module
     assert re.fullmatch(r'[0-9a-f]{10}', app_module.ASSET_VER)
     assert app_module._static_asset_version() == app_module.ASSET_VER
+    # OG 이미지 버전도 이미지 파일 내용 해시다 (이미지를 바꾸면 썸네일 주소가 달라진다)
+    assert re.fullmatch(r'[0-9a-f]{8}', app_module.OG_IMAGE_VER)
+    assert app_module.OG_IMAGE_URL == f'https://gagyebbuu.vercel.app/static/og-image.png?v={app_module.OG_IMAGE_VER}'
+
+
+def test_og_tags_point_to_absolute_card_image(make_ledger, client_for):
+    """링크 미리보기(OG·Twitter)는 운영 도메인의 1200x630 카드 이미지를 절대 주소로 가리킨다."""
+    _, (chulsoo, _), _ = make_ledger()
+    c = client_for(chulsoo)
+    html = c.get('/home').get_data(as_text=True)
+    url = re.search(r'<meta property="og:image" content="([^"]+)">', html).group(1)
+    assert url.startswith('https://gagyebbuu.vercel.app/static/og-image.png?v='), url
+    assert re.search(r'\?v=[0-9a-f]{8}$', url), url
+    assert '<meta property="og:image:width" content="1200">' in html
+    assert '<meta property="og:image:height" content="630">' in html
+    assert '<meta property="og:image:type" content="image/png">' in html
+    assert '<meta name="twitter:card" content="summary_large_image">' in html
+    assert f'<meta name="twitter:image" content="{url}">' in html
+    assert '<meta name="twitter:title"' in html
+    # 로그인 화면(base.html 상속)도 같은 태그를 쓴다
+    login_html = c.c.get('/login').get_data(as_text=True)
+    assert f'<meta property="og:image" content="{url}">' in login_html
+    assert '<meta name="twitter:card" content="summary_large_image">' in login_html
+
+
+def test_og_tags_on_bootstrap_for_logged_out_visitors(app):
+    """비로그인 첫 진입(초대 링크 포함)에 그려지는 bootstrap.html 도 같은 OG 이미지를 가리킨다."""
+    res = app.test_client().get('/')
+    assert res.status_code == 200
+    html = res.get_data(as_text=True)
+    assert '<meta property="og:image" content="https://gagyebbuu.vercel.app/static/og-image.png?v=' in html
+    assert '<meta property="og:image:width" content="1200">' in html
+    assert '<meta property="og:image:height" content="630">' in html
+    assert '<meta name="twitter:card" content="summary_large_image">' in html
+    assert '<meta name="twitter:image" content="https://gagyebbuu.vercel.app/static/og-image.png?v=' in html
+
+
+def test_og_image_is_1200x630_png(make_ledger, client_for):
+    import struct
+    _, (chulsoo, _), _ = make_ledger()
+    res = client_for(chulsoo).c.get('/static/og-image.png')
+    assert res.status_code == 200
+    assert res.mimetype == 'image/png'
+    data = res.get_data()
+    assert data[:8] == b'\x89PNG\r\n\x1a\n'
+    width, height = struct.unpack('>II', data[16:24])
+    assert (width, height) == (1200, 630)
 
 
 def test_service_worker_serves_css_and_js_network_first(make_ledger, client_for):
