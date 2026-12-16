@@ -127,7 +127,7 @@ def inject_user():
                 badge = {'unread': unread, 'detected': detected}
         except Exception:
             pass
-    # 내역 등록 시트의 시간대 버튼(아침·점심·저녁·밤): 라벨과 대표 시각은 timeslot.py 한 곳에서 온다
+    # 내역 등록 시트의 시간대 버튼(아침·점심·저녁): 라벨과 대표 시각은 timeslot.py 한 곳에서 온다
     return dict(current_user_id=user_id, has_ledger=has_ledger, notif_badge=badge, asset_v=ASSET_VER,
                 tx_slots=timeslot.SLOTS)
 

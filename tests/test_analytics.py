@@ -145,7 +145,7 @@ def test_weekday_weekend_and_time_of_day(make_ledger):
     _tx_at(ledger, a, cats['외식'], 2026, 9, 7, 12, 0, 10000)
     _tx_at(ledger, a, cats['카페'], 2026, 9, 8, 7, 30, 5000)
     _tx_at(ledger, a, cats['외식'], 2026, 9, 12, 19, 0, 40000)   # 토
-    _tx_at(ledger, a, cats['외식'], 2026, 9, 13, 23, 30, 20000)  # 일 심야
+    _tx_at(ledger, a, cats['외식'], 2026, 9, 13, 23, 30, 20000)  # 일 저녁(17~24시)
     db.session.commit()
     d = analysis_data(ledger, 2026, 9, today=datetime(2026, 9, 13))
 
@@ -160,8 +160,8 @@ def test_weekday_weekend_and_time_of_day(make_ledger):
     tod = {r['key']: r for r in d['time_of_day']['rows']}
     assert tod['morning']['amount'] == 5000 and tod['morning']['count'] == 1
     assert tod['afternoon']['amount'] == 10000
-    assert tod['evening']['amount'] == 40000
-    assert tod['night']['amount'] == 20000          # 23:30 은 심야(22~05시)
+    assert tod['evening']['amount'] == 60000 and tod['evening']['count'] == 2   # 19:00 + 23:30
+    assert 'night' not in tod
     assert d['time_of_day']['top'] == '저녁'
     assert sum(r['share'] for r in d['time_of_day']['rows']) == 100.0
 

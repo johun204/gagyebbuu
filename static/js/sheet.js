@@ -21,19 +21,18 @@
     const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
-    // ---------------- 시간대 (아침·점심·저녁·밤) ----------------
-    // 저장은 지금처럼 시각으로 하고, 화면에서만 네 구간 중 하나를 필수로 고른다.
-    // 경계는 서버(timeslot.py)와 같다: 아침 05–11시, 점심 11–17시, 저녁 17–22시, 밤 22–05시.
+    // ---------------- 시간대 (아침·점심·저녁) ----------------
+    // 저장은 지금처럼 시각으로 하고, 화면에서만 세 구간 중 하나를 필수로 고른다.
+    // 경계는 서버(timeslot.py)와 같다: 아침 00–11시, 점심 11–17시, 저녁 17–24시.
     // 수정·감지 내역을 열 때의 원래 시각. 그 구간을 그대로 두면 저장돼 있던 시각을 지킨다.
     let slotSeedTime = '';
 
     function slotForTime(hhmm) {
         const h = parseInt(String(hhmm || '').split(':')[0], 10);
         if (isNaN(h)) return null;
-        if (h >= 5 && h < 11) return '아침';
+        if (h >= 0 && h < 11) return '아침';
         if (h >= 11 && h < 17) return '점심';
-        if (h >= 17 && h < 22) return '저녁';
-        return '밤';
+        return '저녁';
     }
 
     window.txSheetSetSlot = function (label) {
@@ -94,7 +93,7 @@
         $('txf-date').value = src ? src.date : defDate;
         // 지금 시각(또는 그 내역의 시각)이 속한 구간을 미리 골라 둔다. 그래도 서버는 구간 없이는 받지 않는다.
         slotSeedTime = src && src.time ? src.time : '';
-        window.txSheetSetSlot(slotForTime(slotSeedTime || hm(now)) || '밤');
+        window.txSheetSetSlot(slotForTime(slotSeedTime || hm(now)) || '아침');
         $('txf-memo').value = tx ? (tx.memo || '') : '';
         $('txf-exclude-budget').checked = !!(tx && tx.exclude_budget);
         $('txf-exclude-analysis').checked = !!(tx && tx.exclude_analysis);

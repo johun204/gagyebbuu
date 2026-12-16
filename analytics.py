@@ -23,12 +23,10 @@ EXPENSE, INCOME = '지출', '수입'
 WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일']
 TOP_CATEGORIES = 5          # 홈 카테고리 목록 개수 (나머지는 '기타'로 묶음)
 TREND_MONTHS = 6
-# 시간대 구간: 아침 05~11시, 점심/오후 11~17시, 저녁 17~22시, 심야 22~05시
-# 경계는 등록 화면의 아침·점심·저녁·밤 버튼과 같아야 하므로 timeslot.py 한 곳에서 가져온다.
-# 분석 화면에서는 구간이 시간대보다 넓다는 것을 드러내는 표기(점심·오후, 심야)를 쓴다.
-ANALYSIS_LABELS = {'afternoon': '점심·오후', 'night': '심야'}
+# 시간대 구간: 아침 00~11시, 점심 11~17시, 저녁 17~24시
+# 경계는 등록 화면의 아침·점심·저녁 버튼과 같아야 하므로 timeslot.py 한 곳에서 가져온다.
 TIME_BUCKETS = [
-    {'key': s['key'], 'label': ANALYSIS_LABELS.get(s['key'], s['label']), 'range': s['range']}
+    {'key': s['key'], 'label': s['label'], 'range': s['range']}
     for s in timeslot.SLOTS
 ]
 RECUR_MONTHS = 3            # 반복/단골 지출을 찾는 최근 개월 수
@@ -295,7 +293,7 @@ def _bucket(hour):
 
 
 def time_of_day(txs, prev_txs=None):
-    """시간대별 지출 비중·건수 (아침/점심·오후/저녁/심야). 지난달 같은 기간 비교 포함."""
+    """시간대별 지출 비중·건수 (아침/점심/저녁). 지난달 같은 기간 비교 포함."""
     cur = {b['key']: {'amount': 0, 'count': 0} for b in TIME_BUCKETS}
     prev = {b['key']: 0 for b in TIME_BUCKETS}
     for t in txs:

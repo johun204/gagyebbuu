@@ -77,7 +77,7 @@ def test_add_transaction_validation(make_ledger, client_for):
     assert add_tx(c, date='2026-02-30').status_code == 400
     assert add_tx(c, date='').status_code == 400
     assert Transaction.query.count() == 0
-    # 시간대(아침·점심·저녁·밤)는 필수다: 시각도 시간대도 없으면 받지 않는다
+    # 시간대(아침·점심·저녁)는 필수다: 시각도 시간대도 없으면 받지 않는다
     assert add_tx(c, time='').status_code == 400
     # 시간대만 오면 그 구간의 대표 시각으로 저장한다
     assert add_tx(c, time='', slot='저녁').status_code == 200
@@ -403,7 +403,7 @@ def test_ai_prompt_documents_real_csv_export_format(make_ledger, client_for):
         assert kind in prompt, kind
     # 집계 규칙·분석 항목·출력 형식이 요구사항대로 들어갔는지
     for phrase in ('exclude_budget=1', 'exclude_analysis=1', '월 예산', '저축률', '전월 대비',
-                   '자주 쓴 사용처 TOP 10', '고액 지출 TOP 10', '심야', '반복·구독성 지출',
+                   '자주 쓴 사용처 TOP 10', '고액 지출 TOP 10', '아침 00–11시', '반복·구독성 지출',
                    "'함께'", '변동비 3가지', '천 단위 콤마', '서론 없이'):
         assert phrase in prompt, phrase
 

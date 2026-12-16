@@ -1,20 +1,19 @@
-"""하루를 아침·점심·저녁·밤 네 구간으로 나눈다.
+"""하루를 아침·점심·저녁 세 구간으로 나눈다.
 
-등록 화면은 정확한 시각(HH:MM) 대신 이 네 버튼 중 하나를 필수로 고르게 하고,
+등록 화면은 정확한 시각(HH:MM) 대신 이 세 버튼 중 하나를 필수로 고르게 하고,
 저장은 지금처럼 시각(Transaction.datetime_val)으로 한다. 버튼을 고르면 그 구간의
 대표 시각이 들어가고, 예전에 등록된 내역은 저장된 시각을 바꾸지 않은 채 그 시각이
 속한 구간을 선택된 것으로 보여준다.
 
 구간 경계는 분석 탭의 시간대 집계(analytics.time_of_day)와 같아야 한다. 같은 내역이
 등록 화면과 분석 화면에서 다른 시간대로 보이면 안 되므로 경계는 여기 한 곳에서만 정한다.
-(밤은 자정을 넘어 다음 날 05시까지다.)
+구간은 자정을 넘지 않는다. 새벽(00~05시)은 아침, 늦은 밤(22~24시)은 저녁으로 묶는다.
 """
 
 SLOTS = (
-    {'key': 'morning', 'label': '아침', 'start': 5, 'end': 11, 'time': '09:00', 'range': '05–11시'},
+    {'key': 'morning', 'label': '아침', 'start': 0, 'end': 11, 'time': '09:00', 'range': '00–11시'},
     {'key': 'afternoon', 'label': '점심', 'start': 11, 'end': 17, 'time': '12:00', 'range': '11–17시'},
-    {'key': 'evening', 'label': '저녁', 'start': 17, 'end': 22, 'time': '18:00', 'range': '17–22시'},
-    {'key': 'night', 'label': '밤', 'start': 22, 'end': 5, 'time': '22:00', 'range': '22–05시'},
+    {'key': 'evening', 'label': '저녁', 'start': 17, 'end': 24, 'time': '18:00', 'range': '17–24시'},
 )
 
 LABELS = tuple(s['label'] for s in SLOTS)
@@ -23,7 +22,6 @@ CANONICAL_TIME = {s['label']: s['time'] for s in SLOTS}
 
 _BY_LABEL = {s['label']: s for s in SLOTS}
 _BY_KEY = {s['key']: s for s in SLOTS}
-# start < end 인 구간은 그 사이, 자정을 넘는 구간(밤)은 뒤집어서 본다
 _SPANS = tuple((s, s['start'], s['end']) for s in SLOTS)
 
 
@@ -31,9 +29,9 @@ def slot_for_hour(hour):
     """그 시(hour)가 속한 구간 dict. 0~23 밖의 값은 24로 나눈 나머지로 본다."""
     h = int(hour) % 24
     for slot, start, end in _SPANS:
-        if (start <= h < end) if start < end else (h >= start or h < end):
+        if start <= h < end:
             return slot
-    return _BY_LABEL['밤']  # 위 조건이 0~23을 모두 덮으므로 닿지 않는다
+    return _BY_LABEL['아침']  # 위 조건이 0~23을 모두 덮으므로 닿지 않는다
 
 
 def slot_key(hour):

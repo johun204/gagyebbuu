@@ -143,7 +143,7 @@ window.GB.registerPage('analysis', function (cfg) {
             ${tod.rows.map(r => `
                 <div class="tod-row">
                     <div class="label">${esc(r.label)}<small>${esc(r.range)}</small></div>
-                    <div class="track"><span style="width:${r.amount ? Math.max(3, r.amount / maxAmt * 100) : 0}%;background:${r.key === 'night' ? 'var(--brand-strong)' : 'var(--brand)'}"></span></div>
+                    <div class="track"><span style="width:${r.amount ? Math.max(3, r.amount / maxAmt * 100) : 0}%;background:var(--brand)"></span></div>
                     <div class="val">${r.amount ? won(r.amount) : '—'}<small>${r.count ? `${r.count}건 · ${r.share}%` : '기록 없음'}</small></div>
                 </div>`).join('')}
         </div>`;
