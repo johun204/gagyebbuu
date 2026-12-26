@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
         prefs = Prefs(this)
         Notifier.ensureChannels(this)
         HealthWorker.schedule(this)
+        PushSyncWorker.schedule(this) // 앱 업데이트 등으로 등록이 빠졌어도 앱을 열면 바로 맞춰진다
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         root = FrameLayout(this)
