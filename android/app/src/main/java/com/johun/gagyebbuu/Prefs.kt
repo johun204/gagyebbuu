@@ -14,15 +14,25 @@ import org.json.JSONObject
 class Prefs(context: Context) {
     private val sp = context.applicationContext.getSharedPreferences("gagyebbuu", Context.MODE_PRIVATE)
 
-    /** 웹앱의 로그인 토큰(jwt_token). 웹의 '알림 자동 감지' 설정 링크로 전달받는다. */
+    /** 웹앱의 로그인 토큰(jwt_token). MainActivity 가 웹 화면에서 옮겨 온다. */
     var token: String?
         get() = sp.getString("token", null)
         set(v) = sp.edit().putString("token", v).apply()
 
-    /** token 이 가리키는 사용자 id (계정이 바뀌는지 확인용, -1 = 모름) */
-    var userId: Long
-        get() = sp.getLong("user_id", -1)
-        set(v) = sp.edit().putLong("user_id", v).apply()
+    /** 상대방 활동 푸시를 받을지 (웹 설정 화면의 '푸시 알림' 스위치) */
+    var partnerPush: Boolean
+        get() = sp.getBoolean("partner_push", true)
+        set(v) = sp.edit().putBoolean("partner_push", v).apply()
+
+    /** 마지막으로 입출금을 감지한 시각 (0 = 없음) */
+    var lastDetectedAt: Long
+        get() = sp.getLong("last_detected_at", 0)
+        set(v) = sp.edit().putLong("last_detected_at", v).apply()
+
+    /** 자동 감지가 멈췄다고 이미 알렸는지 (같은 문제를 매일 알리지 않게) */
+    var healthWarned: Boolean
+        get() = sp.getBoolean("health_warned", false)
+        set(v) = sp.edit().putBoolean("health_warned", v).apply()
 
     var watchedPackages: Set<String>
         get() = sp.getStringSet("watched", emptySet())!!.toSet()

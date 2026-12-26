@@ -1,6 +1,7 @@
 package com.johun.gagyebbuu
 
 import android.app.Notification
+import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -36,6 +37,9 @@ class TxListenerService : NotificationListenerService() {
 
         WORK.submit { handle(pkg, title, text, postTime) }
     }
+
+    /** 시스템이 연결을 끊는 일이 있다(앱 업데이트·메모리 부족). 다시 붙지 않으면 감지가 조용히 멈춘다. */
+    override fun onListenerDisconnected() = requestRebind(ComponentName(this, TxListenerService::class.java))
 
     /** 작업 스레드에서 부른다. 어떤 오류가 나도 알림 수신 서비스가 죽지 않게 한다. */
     private fun handle(pkg: String, title: String, text: String, postTime: Long) {
@@ -73,6 +77,7 @@ class TxListenerService : NotificationListenerService() {
                     put("datetime", parsed.datetime.format(ISO_SECONDS))
                 })
             })
+            prefs.lastDetectedAt = postTime
             UploadWorker.schedule(this)
         } catch (e: Exception) {
             Log.w(TAG, "알림 처리 실패: $pkg", e)

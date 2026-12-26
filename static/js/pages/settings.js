@@ -68,8 +68,8 @@ window.GB.registerPage('settings', function (cfg) {
     const PWA_REINSTALL_TOAST = '알림을 켤 수 없어요. 설치한 앱(PWA)을 지우고 다시 설치해 보세요.';   // 켜기 시도 자체가 실패(PWA 버그·subscribe 오류)
     const PWA_BLOCKED_TOAST = '알림 권한이 막혀 있어요. 설치한 앱(PWA)을 지우고 다시 설치해 보세요.'; // 권한이 막혀 있을 때
     const BROWSER_DENIED_TOAST = '알림 권한이 거부되었어요. 브라우저 설정에서 허용하거나 앱을 다시 설치해 보세요.';
-    // 안드로이드 앱 v1.0~1.1(WebView)에는 웹 푸시(PushManager)가 없어서 v1.1은 앱이 직접 새 알림을 확인해 띄운다.
-    // v1.2+(크롬 TWA)는 크롬 그대로라 아래의 일반 웹 푸시를 쓴다.
+    // 안드로이드 앱 v2.0+(WebView)는 웹 푸시(PushManager) 대신 앱이 FCM 으로 받는다. 켜고 끄기만 앱에 맡긴다.
+    // v1.2~1.3(크롬 TWA)은 크롬 그대로라 아래의 일반 웹 푸시를 쓴다.
     const bridge = window.gbApp && window.gbApp.kind === 'webview' ? window.GagyebbuuAndroid : null;
     const appPush = !!(bridge && typeof bridge.setPushEnabled === 'function');
     const setCaption = t => { const c = document.getElementById('push-caption'); if (c) c.textContent = t; };
@@ -79,7 +79,6 @@ window.GB.registerPage('settings', function (cfg) {
         if (appPush) {
             input.disabled = false;
             input.checked = bridge.getPushEnabled();
-            setCaption('상대방이 내역을 등록·수정·삭제하면 알려드려요 (앱이 약 15분마다 확인 · 최신 버전은 바로 알림)');
             return;
         }
         if (bridge) {

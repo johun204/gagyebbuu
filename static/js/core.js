@@ -42,8 +42,8 @@
         window.cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
         // 안드로이드 앱 안에서 열렸는지와 앱 기능.
-        //  - v1.0~1.1 (WebView): window.GagyebbuuAndroid 브리지
-        //  - v1.2+ (크롬 TWA): 시작 주소의 gb_app=버전. 앱 설정은 intent:// 링크로 열고 로그인 토큰을 넘긴다.
+        //  - v2.0+ (WebView): window.GagyebbuuAndroid 브리지
+        //  - v1.2~1.3 (크롬 TWA): 시작 주소의 gb_app=버전. 앱 설정은 intent:// 링크로 열고 로그인 토큰을 넘긴다.
         window.gbApp = (function() {
             try {
                 const v = new URLSearchParams(location.search).get('gb_app');

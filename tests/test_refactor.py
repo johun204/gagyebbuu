@@ -115,7 +115,8 @@ def test_push_sends_in_parallel_with_short_timeout(make_ledger, client_for, monk
 
     calls = []
 
-    def fake_webpush(subscription_info, data, vapid_private_key, vapid_claims, timeout):
+    def fake_webpush(subscription_info, data, vapid_private_key, vapid_claims, timeout, ttl, headers):
+        assert ttl > 0 and headers == {'Urgency': 'high'}  # 절전 중인 기기에도 전달되게
         calls.append((subscription_info['endpoint'], timeout))
         if endpoint_is_gone[0] and subscription_info['endpoint'].endswith('/3'):
             raise push_mod.WebPushException('gone', response=mock.Mock(status_code=410))
@@ -128,6 +129,50 @@ def test_push_sends_in_parallel_with_short_timeout(make_ledger, client_for, monk
     assert len(calls) == 4
     assert all(timeout == 2 for _, timeout in calls)  # 5초 → 2초
     assert db.session.get(PushSubscription, subs[3].id) is None  # 410 은 정리된다
+
+
+def test_push_to_android_app_goes_through_fcm(make_ledger, client_for, monkeypatch):
+    """앱(FCM) 구독 등록 → 발송 → 앱이 지워지면(UNREGISTERED) 구독 정리. 설정 오류 404 로는 지우지 않는다."""
+    import json
+    import fcm
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    ledger, (chulsoo, younghee), _ = make_ledger()
+    c = client_for(younghee)
+    for _ in range(2):  # 같은 기기가 다시 등록해도 하나
+        assert c.post('/api/push/subscribe', json={'fcm_token': 'tok:1'}).status_code == 200
+    assert PushSubscription.query.one().endpoint == 'fcm:tok:1'
+
+    pem = rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+    monkeypatch.setattr(push_mod.config, 'FCM_SERVICE_ACCOUNT',
+                        json.dumps({'project_id': 'p1', 'client_email': 'a@b', 'private_key': pem}))
+    monkeypatch.setattr(fcm, '_access', {'token': None, 'expires': 0})
+    monkeypatch.setattr(push_mod, 'webpush', mock.Mock(side_effect=AssertionError('앱에는 웹 푸시로 보내지 않는다')))
+
+    reply, sent = {'status': 200, 'text': ''}, []
+
+    def fake_post(url, timeout, headers=None, json=None, data=None):
+        if 'oauth2' in url:
+            return mock.Mock(json=lambda: {'access_token': 'AT', 'expires_in': 3600})
+        sent.append((url, headers['Authorization'], json['message']))
+        return mock.Mock(ok=reply['status'] == 200, status_code=reply['status'], text=reply['text'])
+
+    monkeypatch.setattr(fcm.requests, 'post', fake_post)
+
+    push_mod.notify_partner(ledger.id, chulsoo.id, '가계쀼', '점심', url='/transactions?tx=1')
+    url, auth, message = sent[0]
+    assert url.endswith('/projects/p1/messages:send') and auth == 'Bearer AT'
+    assert message['token'] == 'tok:1' and message['data'] == {'path': '/transactions?tx=1'}
+    assert message['android']['priority'] == 'HIGH' and message['android']['ttl'] == '86400s'
+
+    reply.update(status=404, text='project not found')
+    push_mod.notify_partner(ledger.id, chulsoo.id, '가계쀼', '점심')
+    assert PushSubscription.query.count() == 1
+    reply.update(status=404, text='{"errorCode": "UNREGISTERED"}')
+    push_mod.notify_partner(ledger.id, chulsoo.id, '가계쀼', '점심')
+    assert PushSubscription.query.count() == 0
 
 
 # ---------------------------------------------------------------- clock

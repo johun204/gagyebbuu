@@ -12,6 +12,9 @@ VAPID_PUBLIC_KEY = os.environ.get('VAPID_PUBLIC_KEY', '')
 VAPID_PRIVATE_KEY = os.environ.get('VAPID_PRIVATE_KEY', '')
 VAPID_CLAIM_EMAIL = os.environ.get('VAPID_CLAIM_EMAIL', 'mailto:admin@example.com')
 
+# 안드로이드 앱 푸시(FCM). Firebase 서비스 계정 키 JSON 전체. 미설정이면 앱으로는 보내지 않는다.
+FCM_SERVICE_ACCOUNT = os.environ.get('FCM_SERVICE_ACCOUNT', '')
+
 
 def get_database_uri():
     db_url = os.environ.get("DATABASE_URL", "sqlite:///ledger.db")

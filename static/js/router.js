@@ -58,7 +58,10 @@
         };
         window.syncThemeColor = function() {
             const meta = document.getElementById('meta-theme-color');
-            if (meta) meta.setAttribute('content', window.cssVar('--bg') || '#F8FAFC');
+            const bg = window.cssVar('--bg') || '#F8FAFC';
+            if (meta) meta.setAttribute('content', bg);
+            // 안드로이드 앱(v2.0+)은 theme-color 를 모르므로 상태바 뒤 색을 직접 알려준다
+            if (window.GagyebbuuAndroid && window.GagyebbuuAndroid.setBarColor) window.GagyebbuuAndroid.setBarColor(bg);
         };
         window.syncThemeColor();
         if (window.matchMedia) {

@@ -4,6 +4,7 @@ build/
 local.properties
 *.jks
 keystore.properties
+google-services.json
 .idea/
 *.iml
 .DS_Store
